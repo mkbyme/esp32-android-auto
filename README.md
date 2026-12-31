@@ -43,9 +43,23 @@ Board khác chân thì sửa trong [firmware/src/board.h](firmware/src/board.h).
 
 ## Cài đặt
 
+### Dùng bản build sẵn
+
+Tải file ở trang [Releases](https://github.com/mkbyme/esp32-android-auto/releases), rồi làm tiếp từ [bước 3](#3-điện-thoại-một-lần):
+
+- `esp-hud-vX.Y.Z.apk`: cài lên điện thoại. Nếu đang có bản tự build (debug) thì gỡ ra trước, vì hai bản khác chữ ký.
+- `esp-hud-firmware-vX.Y.Z.bin`: nạp vào ESP32 từ địa chỉ 0. Nạp cách này xóa thông tin ghép nối trên ESP32, nên có thể phải ghép nối lại.
+
+```
+pip install esptool
+esptool --port /dev/ttyUSB1 --baud 921600 write-flash 0 esp-hud-firmware-vX.Y.Z.bin
+```
+
+### Tự build
+
 Lệnh dưới đây dành cho Linux, chạy từ thư mục gốc của repo.
 
-### 1. Firmware
+#### 1. Firmware
 
 ```
 python3 -m venv .venv
@@ -67,7 +81,7 @@ Nạp firmware:
 
 Nếu báo không có quyền mở cổng: `sudo setfacl -m u:$USER:rw /dev/ttyUSB1`.
 
-### 2. App Android
+#### 2. App Android
 
 Cần JDK 17 trở lên (đã thử 21) và Android SDK có `platforms;android-36`.
 
@@ -127,6 +141,16 @@ PHONE=<thiết bị> tools/soak.sh 10
 ```
 
 `firmware/src/screens.h` được sinh bởi `firmware/tools/make_screens.py` (cần Pillow và font DejaVu); chỉ chạy lại khi muốn sửa chữ trên màn chờ.
+
+## Phát hành
+
+GitHub Actions ([release.yml](.github/workflows/release.yml)) build APK và firmware rồi tạo bản release khi có tag mới:
+
+```
+git tag v1.0.1 && git push origin v1.0.1
+```
+
+APK được ký bằng khóa trong hai secret `KEYSTORE_BASE64` và `KEYSTORE_PASSWORD` (alias `esphud`). Giữ nguyên khóa này để cài đè được bản cũ.
 
 ## Khôi phục firmware cũ
 
