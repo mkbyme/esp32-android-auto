@@ -1,0 +1,27 @@
+# Môi trường và kết quả build
+.venv/
+__pycache__/
+firmware/.pio/
+android/.gradle/
+android/.kotlin/
+android/**/build/
+android/local.properties
+*.apk
+*.aab
+
+# Khóa ký app (aa_key.pem của giao thức Android Auto thì cần có trong repo)
+*.jks
+*.keystore
+
+# Dữ liệu riêng: bản sao flash có thể chứa thông tin ghép nối, ghi chú cá nhân
+backup/
+rieng/
+.env
+
+# Công cụ, hệ điều hành
+.claude/
+.idea/
+.vscode/
+*.iml
+*.log
+.DS_Store

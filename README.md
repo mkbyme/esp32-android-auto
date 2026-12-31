@@ -1,0 +1,145 @@
+# esp32-android-auto: màn hình tròn ESP32 cho Android Auto
+
+Hiện bản đồ và chỉ dẫn Google Maps từ Android Auto lên màn tròn 1.28" qua Bluetooth, kể cả khi điện thoại tắt màn hình. Không cần root.
+
+ESP32 không đủ RAM để tự giải mã video Android Auto (800x480). Điện thoại tự đóng vai đầu xe rồi gửi ảnh nhỏ sang ESP32:
+
+```
+Google Maps -> Android Auto -> Headunit Server (127.0.0.1:5277) -> app ESP HUD
+            -> ảnh JPEG 240x240 -> Bluetooth SPP -> ESP32 -> màn tròn
+```
+
+## Tính năng
+
+- **Bản đồ (ô tô)**: bản đồ Google Maps kèm dải chỉ dẫn.
+- **Mũi tên lớn (xe máy)**: mũi tên, khoảng cách, tên đường, giờ đến và tốc độ hiện tại (GPS của điện thoại). Chu kỳ làm mới 0,5 / 1 / 2 / 5 giây, mặc định 1 giây.
+- Giờ hiện tại ở trên cùng khi đang dẫn đường.
+- Giờ và ngày trên màn chờ và màn mất kết nối.
+- Tự nối lại Bluetooth. Tiếng chỉ đường vẫn phát ở điện thoại.
+
+## Tình trạng
+
+Đây là dự án cá nhân, mới thử trên một máy: OPPO Find X9 Pro, Android 17, Android Auto 18.2. App đặt mức tối thiểu là Android 10, nhưng chưa thử trên máy khác.
+
+| Đã đo | |
+|---|---|
+| Tốc độ tối đa | khoảng 12 hình/giây, 90 kB/s |
+| Tốc độ đặt trong app | khoảng 8 hình/giây (để bớt nóng và tốn pin) |
+
+Chưa kiểm tra: đi đường thực tế, tốc độ khi đang chạy xe, mức tốn pin trên chuyến dài.
+
+Android Auto chỉ hiện bản đồ dẫn đường cho tuyến ô tô. Với tuyến xe máy, bản đồ bị che bởi thông báo "hãy chuyển sang đường lái xe", nên hãy dùng chế độ mũi tên lớn.
+
+## Phần cứng
+
+- ESP32 đời đầu có Bluetooth Classic, flash 4 MB, không cần PSRAM (đã thử ESP32-D0WD-V3). ESP32-S3, C3 và C6 không dùng được vì chỉ có BLE.
+- Màn tròn GC9A01 240x240, SPI:
+
+| SCLK | MOSI | CS | DC | RST |
+|---|---|---|---|---|
+| 18 | 23 | 5 | 25 | 4 |
+
+Board khác chân thì sửa trong [firmware/src/board.h](firmware/src/board.h).
+
+## Cài đặt
+
+Lệnh dưới đây dành cho Linux, chạy từ thư mục gốc của repo.
+
+### 1. Firmware
+
+```
+python3 -m venv .venv
+.venv/bin/pip install platformio esptool
+```
+
+Xem đúng cổng của ESP32 (`ls -l /dev/serial/by-id/`) và thay `/dev/ttyUSB1` trong các lệnh dưới. Nếu board đang có firmware muốn giữ, sao lưu trước:
+
+```
+mkdir -p backup
+.venv/bin/esptool --port /dev/ttyUSB1 --baud 921600 read-flash 0 0x400000 backup/flash-goc-4MB.bin
+```
+
+Nạp firmware:
+
+```
+.venv/bin/pio run -d firmware -t upload --upload-port /dev/ttyUSB1
+```
+
+Nếu báo không có quyền mở cổng: `sudo setfacl -m u:$USER:rw /dev/ttyUSB1`.
+
+### 2. App Android
+
+Cần JDK 17 trở lên (đã thử 21) và Android SDK có `platforms;android-36`.
+
+```
+export ANDROID_HOME=/đường/dẫn/android-sdk
+cd android
+sh gradlew :core:test :app:assembleDebug
+adb install -r app/build/outputs/apk/debug/app-debug.apk
+```
+
+### 3. Điện thoại (một lần)
+
+1. Cài đặt Bluetooth: ghép nối với **ESP HUD**.
+2. Cài đặt Android Auto: chạm **Version** 10 lần để mở cài đặt nhà phát triển.
+3. Mở app ESP HUD, cho phép quyền **Thiết bị ở gần** và **Vị trí** (chính xác, để đo tốc độ), rồi chọn **Cho phép chạy nền không giới hạn pin**.
+
+## Mỗi lần đi
+
+1. Android Auto → ⋮ → **Start head unit server** (nếu chưa chạy).
+2. App ESP HUD → **Bắt đầu**, chọn chế độ bằng nút **Chế độ**.
+3. Bật dẫn đường trong Google Maps, rồi tắt màn hình điện thoại.
+
+Đặt chế độ trước khi chạy xe, không thao tác điện thoại khi đang lái.
+
+## Xử lý lỗi
+
+| Hiện tượng | Cách xử lý |
+|---|---|
+| "Hãy bật Headunit Server" | Start head unit server trong Android Auto |
+| "Headunit Server bị kẹt" | Stop rồi Start lại head unit server |
+| Tốc độ hiện "--" | Chưa cấp quyền Vị trí chính xác, GPS đang tắt, hoặc chưa bắt được vệ tinh (trong nhà) |
+| Đồng hồ hiện "--:--" | ESP32 vừa cấp nguồn, chưa nhận giờ từ điện thoại; nối app một lần là có |
+| "Mất kết nối" trên màn tròn | App đã dừng hoặc ngoài tầm Bluetooth; app tự nối lại nếu đang chạy |
+| Hết chạy sau khi cập nhật Android Auto | Google có thể đã đổi giao thức. Nên tắt tự cập nhật Android Auto khi đang chạy ổn |
+
+Không dò cổng 5277 bằng công cụ khác: kết nối mà không bắt tay có thể làm Headunit Server kẹt tới khi tắt bật lại.
+
+## Cấu trúc và kiểm tra
+
+| Thư mục | Nội dung |
+|---|---|
+| `firmware/` | Firmware ESP32 (PlatformIO, Arduino, LovyanGFX) |
+| `android/core/` | Giao thức Android Auto và gói tin Bluetooth, chạy được trên máy tính |
+| `android/app/` | App ESP HUD |
+| `tools/` | Script thử nghiệm qua adb |
+
+Thử bộ đọc gói tin của firmware:
+
+```
+g++ -std=c++17 -Ifirmware/src firmware/test/test_packet.cpp -o /tmp/t && /tmp/t
+```
+
+Đo độ ổn định 10 phút ở chế độ mũi tên, với màn hình điện thoại tắt (`PHONE` là tên thiết bị trong `adb devices`):
+
+```
+PHONE=<thiết bị> tools/soak.sh 10
+```
+
+`firmware/src/screens.h` được sinh bởi `firmware/tools/make_screens.py` (cần Pillow và font DejaVu); chỉ chạy lại khi muốn sửa chữ trên màn chờ.
+
+## Khôi phục firmware cũ
+
+Dùng bản sao lưu bạn đã tạo ở bước cài đặt:
+
+```
+.venv/bin/esptool --port /dev/ttyUSB1 --baud 921600 write-flash 0 backup/flash-goc-4MB.bin
+```
+
+## Giấy phép
+
+App dùng định nghĩa giao thức và chứng chỉ đầu xe từ [Open Headunit](https://github.com/andreknieriem/open-headunit), theo giấy phép AGPL-3.0 ([android/LICENSE](android/LICENSE)). Ai phát hành APK phải kèm mã nguồn.
+
+`aa_key.pem` trong `android/core` là khóa đầu xe đã công khai sẵn trong Open Headunit, không phải khóa cá nhân. App cần nó để bắt tay với Android Auto.
+
+Dự án không liên quan tới Google. Android Auto và Google Maps là nhãn hiệu của Google LLC.
