@@ -17,6 +17,13 @@ class CoreTest {
         val r = PbReader(pb { int(1, 300); str(2, "Đường Láng"); msg(3) { int(1, -1) }; bool(4, true) })
         assertEquals(300, r.int(1)); assertEquals("Đường Láng", r.str(2)); assertEquals(-1, r.msg(3)!!.int(1)); assertEquals(1, r.int(4)); assertNull(r.int(9))
     }
+    @Test fun releaseVersion() {
+        val page = "https://github.com/mkbyme/esp32-android-auto/releases"
+        assertEquals("1.10.0", Release.version("$page/tag/v1.10.0"))
+        for (bad in listOf(null, page, "$page/tag/v1.2", "$page/tag/v1.2.3-beta", "https://github.com/login")) assertNull(Release.version(bad), "$bad")
+        assertTrue(Release.newer("1.10.0", "1.9.9")); assertTrue(Release.newer("2.0.0", "1.9.9"))
+        assertFalse(Release.newer("1.4.0", "1.4.0")); assertFalse(Release.newer("1.4.9", "1.5.0"))
+    }
     @Test fun protobufTruncated() { assertFailsWith<IllegalArgumentException> { PbReader(byteArrayOf(0x12, 10, 1)) } }
     @Test fun selfSignedCertificate() {
         val k = java.security.KeyPairGenerator.getInstance("RSA").apply { initialize(2048) }.generateKeyPair()

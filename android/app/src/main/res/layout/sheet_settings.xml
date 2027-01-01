@@ -66,5 +66,8 @@
         <include android:id="@+id/usb" layout="@layout/item_setup" />
         <include android:id="@+id/auto" layout="@layout/item_setup" />
         <include android:id="@+id/battery" layout="@layout/item_setup" />
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="24dp" android:layout_marginBottom="4dp" android:paddingHorizontal="24dp"
+            android:text="@string/about" android:textAppearance="?attr/textAppearanceTitleLarge" />
+        <include android:id="@+id/version" layout="@layout/item_setup" />
     </LinearLayout>
 </androidx.core.widget.NestedScrollView>

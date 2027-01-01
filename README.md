@@ -24,6 +24,7 @@ Google Maps trên màn hình ảo -> app ESP HUD -> ảnh JPEG -> Bluetooth SPP 
 - Giờ hiện tại ở trên cùng khi đang dẫn đường (nguồn Android Auto).
 - Giờ và ngày trên màn chờ và màn mất kết nối.
 - Chỉnh được chất lượng ảnh JPEG (30-95, mặc định 72): cao thì nét hơn nhưng ảnh nặng hơn.
+- Báo khi có [bản phát hành mới](https://github.com/mkbyme/esp32-android-auto/releases/latest) lúc mở app; chạm vào để mở trang GitHub và tải. Kiểm tra lại bất cứ lúc nào ở cuối phần cài đặt.
 - Tự nối lại Bluetooth. Tiếng chỉ đường vẫn phát ở điện thoại.
 
 ## Tình trạng
@@ -241,6 +242,8 @@ Dùng bản sao lưu bạn đã tạo ở bước cài đặt:
 ```
 
 ## Giấy phép
+
+Mã nguồn trong repo này theo giấy phép Apache-2.0 ([LICENSE](LICENSE)), trừ thư mục `android/` theo AGPL-3.0 ([android/LICENSE](android/LICENSE)).
 
 App dùng định nghĩa giao thức và chứng chỉ đầu xe từ [Open Headunit](https://github.com/andreknieriem/open-headunit), theo giấy phép AGPL-3.0 ([android/LICENSE](android/LICENSE)). Ai phát hành APK phải kèm mã nguồn.
 

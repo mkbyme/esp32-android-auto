@@ -54,4 +54,15 @@
     <string name="ready_wifi_only">Đang chạy, nhưng sẽ dừng khi mất Wi-Fi. Hãy bật Gỡ lỗi USB</string>
     <string name="usb_title">Bật Gỡ lỗi USB</string>
     <string name="usb_note">Giữ màn hình ảo chạy khi mất Wi-Fi, không cần cắm cáp</string>
+    <string name="about">Ứng dụng</string>
+    <string name="version">Phiên bản %s</string>
+    <string name="update_title">Có bản mới %s</string>
+    <string name="update_note">Mở trang GitHub để tải</string>
+    <string name="update_open">Tải</string>
+    <string name="update_row_new">Có bản mới %s, chạm để tải trên GitHub</string>
+    <string name="update_idle">Chạm để kiểm tra bản mới</string>
+    <string name="update_checking">Đang kiểm tra bản mới…</string>
+    <string name="update_current">Đang dùng bản mới nhất</string>
+    <string name="update_failed">Không kiểm tra được bản mới, chạm để thử lại</string>
+    <string name="no_browser">Không mở được trình duyệt</string>
 </resources>

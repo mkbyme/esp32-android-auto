@@ -74,6 +74,7 @@ class MainActivity : AppCompatActivity() {
         applyMode(intent)
         ui.bar.setOnMenuItemClickListener { openSettings(); true }
         ui.setup.setOnClickListener { openSettings() }
+        ui.update.setOnClickListener { openDownload() }
         ui.toggle.setOnClickListener { if (HudService.running) HudService.stop(this) else begin() }
         ui.source.onPick { HudService.setVirtualScreen(this, it == R.id.sourceVirtual); nextCheck = 0 }
         ui.mode.onPick { HudService.setArrowMode(this, it == R.id.modeArrow) }
@@ -100,6 +101,8 @@ class MainActivity : AppCompatActivity() {
         s.usb.fill(R.drawable.ic_usb, R.string.usb_title, R.string.usb_note) { runCatching { startActivity(Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS)) } }
         s.auto.fill(R.drawable.ic_car, R.string.aa_title, R.string.aa_note) { openAndroidAuto() }
         s.battery.fill(R.drawable.ic_battery, R.string.battery_title, R.string.battery_note) { askBattery() }
+        s.version.icon.setImageResource(R.drawable.ic_update); s.version.title.text = getString(R.string.version, BuildConfig.VERSION_NAME)
+        s.version.root.setOnClickListener { if (Updates.state == Updates.State.NEW) openDownload() else { Updates.check(); refresh() } }
         s.interval.onPick { id -> HudService.setInterval(this, INTERVAL_IDS.first { it.first == id }.second) }
         s.frame.onPick { HudService.setFullFrame(this, it == R.id.frameFull) }
         s.quality.value = HudService.quality(this).toFloat(); s.qualityValue.text = "${HudService.quality(this)}"
@@ -254,6 +257,10 @@ class MainActivity : AppCompatActivity() {
         Toast.makeText(this, "Cài đặt bổ sung trong ứng dụng → ⋮ → Start head unit server", Toast.LENGTH_LONG).show()
     }
 
+    private fun openDownload() {
+        runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(Updates.PAGE))) }.onFailure { Toast.makeText(this, R.string.no_browser, Toast.LENGTH_LONG).show() }
+    }
+
     @SuppressLint("BatteryLife")
     private fun askBattery() = startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:$packageName")))
 
@@ -280,8 +287,17 @@ class MainActivity : AppCompatActivity() {
         if (vd && paired) checkReady(usb)
         val todo = listOfNotNull(if (vd && !paired) R.string.wifi_title else null, if (vd && !usb) R.string.usb_title else null, if (!battery) R.string.battery_title else null)
         ui.setup.isVisible = todo.isNotEmpty(); ui.setupNote.show(todo.joinToString("\n") { getString(it) })
+        val update = Updates.state; val latest = Updates.latest
+        ui.update.isVisible = update == Updates.State.NEW; if (update == Updates.State.NEW) ui.updateTitle.show(getString(R.string.update_title, latest))
 
         val s = sheet ?: return
+        s.version.note.show(when (update) {
+            Updates.State.IDLE -> getString(R.string.update_idle)
+            Updates.State.CHECKING -> getString(R.string.update_checking)
+            Updates.State.CURRENT -> getString(R.string.update_current)
+            Updates.State.NEW -> getString(R.string.update_row_new, latest)
+            Updates.State.FAILED -> getString(R.string.update_failed)
+        })
         s.interval.pick(INTERVAL_IDS.firstOrNull { it.second == HudService.interval(this) }?.first ?: R.id.i1000); s.intervalBox.isVisible = !vd
         s.frame.pick(if (HudService.fullFrame(this)) R.id.frameFull else R.id.frameFit); s.frameBox.isVisible = vd && size.round
         s.turn.pick(if (size.width > size.height) R.id.turnLandscape else R.id.turnPortrait); s.turn.isVisible = !size.square; s.customBox.isVisible = custom
@@ -309,7 +325,7 @@ class MainActivity : AppCompatActivity() {
         end.contentDescription = if (yes) getString(R.string.done) else null
     }
 
-    override fun onResume() { super.onResume(); tick.run() }
+    override fun onResume() { super.onResume(); if (!BuildConfig.DEBUG) Updates.auto(); tick.run() }
     override fun onPause() { super.onPause(); h.removeCallbacks(tick); if (!ScreenServer.ready) Preparer.schedule(this) }
 
     private companion object {
