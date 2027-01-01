@@ -62,6 +62,9 @@ class VirtualDisplaySource(private val c: Context, private val remote: IVirtualS
     /** Màn hình ảo ngủ theo điện thoại; khi đó ảnh cuối là ảnh cũ. */
     val asleep get() = display?.state.let { it != null && it != Display.STATE_ON }
     fun launchMaps() { runCatching { remote.launchMaps() } }
+    /** Trả về lỗi, null là được. */
+    fun search(query: String, mode: String?): String? = try { remote.search(query, mode) } catch (e: Exception) { e.message ?: "màn hình ảo đã đóng" }
+    fun typeText(text: String, enter: Boolean): String? = try { remote.typeText(text, enter) } catch (e: Exception) { e.message ?: "màn hình ảo đã đóng" }
     fun touch(action: Int, x: Float, y: Float) { runCatching { remote.touch(action, x, y) } }
 
     override fun copyLatest(dst: IntArray) {

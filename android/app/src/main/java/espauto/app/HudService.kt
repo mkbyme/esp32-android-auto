@@ -49,6 +49,10 @@ class HudService : Service() {
         val INTERVALS = intArrayOf(500, 1000, 2000, 5000)
         fun interval(c: Context) = c.getSharedPreferences("hud", MODE_PRIVATE).getInt("interval", 1000)
         fun setInterval(c: Context, ms: Int) = c.getSharedPreferences("hud", MODE_PRIVATE).edit().putInt("interval", ms).apply()
+        /** Chất lượng JPEG gửi sang ESP32. */
+        val QUALITY = 30..95
+        fun quality(c: Context) = c.getSharedPreferences("hud", MODE_PRIVATE).getInt("quality", 72).coerceIn(QUALITY)
+        fun setQuality(c: Context, q: Int) = c.getSharedPreferences("hud", MODE_PRIVATE).edit().putInt("quality", q.coerceIn(QUALITY)).apply()
         fun start(c: Context, demo: Boolean = false) = c.startForegroundService(Intent(c, HudService::class.java).putExtra("demo", demo))
         fun stop(c: Context) = c.stopService(Intent(c, HudService::class.java))
     }
@@ -159,7 +163,8 @@ class HudService : Service() {
                 else if (screen?.blank == true) { live = false; sourceStatus = MAPS_AWAY }
             }
             val minute = System.currentTimeMillis() / 60_000
-            val key = "$minute " + when {
+            val quality = quality(this)
+            val key = "$minute $quality " + when {
                 live -> "map"
                 arrow && aaConnected -> "$nv $kmh"
                 else -> sourceStatus
@@ -172,10 +177,11 @@ class HudService : Service() {
                 if (live) { src!!.copyLatest(px); r.map(px, nv) }
                 else if (arrow && aaConnected) r.arrowOnly(nv, kmh)
                 else r.status("ESP HUD", sourceStatus)
-                l.sendJpeg(r.jpeg())
+                val jpeg = r.jpeg(quality)
+                l.sendJpeg(jpeg)
                 lastKey = key; lastSend = now
                 preview = r.bitmap.copy(Bitmap.Config.ARGB_8888, false)
-                if (BuildConfig.DEBUG && now - dumpT > 2000) { dumpT = now; File(filesDir, "last.jpg").writeBytes(r.jpeg()) }
+                if (BuildConfig.DEBUG && now - dumpT > 2000) { dumpT = now; File(filesDir, "last.jpg").writeBytes(jpeg) }
             } else if (now - aliveT > 500) { aliveT = now; l.keepAlive() }
             if (now - statT >= 5000) {
                 val dt = (now - statT) / 1000.0

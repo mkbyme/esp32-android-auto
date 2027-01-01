@@ -22,6 +22,7 @@ Google Maps trên màn hình ảo 400x400 -> app ESP HUD -> ảnh JPEG -> Blueto
 - **Google Maps trên màn hình ảo (thử nghiệm)**: nguồn hình thay cho Android Auto, xem [bên dưới](#nguồn-màn-hình-ảo-thử-nghiệm).
 - Giờ hiện tại ở trên cùng khi đang dẫn đường (nguồn Android Auto).
 - Giờ và ngày trên màn chờ và màn mất kết nối.
+- Chỉnh được chất lượng ảnh JPEG (30-95, mặc định 72): cao thì nét hơn nhưng ảnh nặng hơn.
 - Tự nối lại Bluetooth. Tiếng chỉ đường vẫn phát ở điện thoại.
 
 ## Tình trạng
@@ -52,7 +53,7 @@ Cách dùng:
 
 1. Lần đầu: nối Wi-Fi, bật **Gỡ lỗi qua Wi-Fi** trong Tùy chọn nhà phát triển. Trong ESP HUD, chạm **Nguồn hình** để chuyển sang màn hình ảo, rồi **Ghép nối gỡ lỗi Wi-Fi**. Mở *Ghép nối thiết bị bằng mã* trong Cài đặt, kéo thông báo của ESP HUD xuống và nhập mã ngay tại đó (rời màn hình Cài đặt là mã hết hiệu lực).
 2. Sau mỗi lần khởi động máy: nối Wi-Fi, bật Gỡ lỗi qua Wi-Fi, bấm **Bắt đầu**. Khi bản đồ đã hiện thì không cần Wi-Fi nữa.
-3. Chọn điểm đến trong Google Maps trước khi bấm Bắt đầu, hoặc chạm thẳng lên ảnh xem trước trong ESP HUD.
+3. Gõ điểm đến vào ô **Gõ địa điểm ở đây**; Google Maps hiện gợi ý ngay khi gõ. Sau đó chạm vào gợi ý hiện trên ảnh xem trước, hoặc bấm *Đi xe máy* / *Đi ô tô* để dẫn đường ngay. Chạm lên ảnh xem trước để điều khiển Google Maps; riêng ô tìm kiếm của Google Maps trên ảnh thì không gõ được vì bàn phím không hiện cho màn hình ảo.
 4. Giảm sáng điện thoại theo một trong hai cách, bản đồ vẫn chạy:
    - **Làm tối màn hình** (trong app hoặc trong thông báo): phủ đen và chặn chạm, không khóa máy. Chạm đúp để sáng lại.
    - Nút nguồn (Android 15 trở lên): khóa máy và tắt tấm nền, hợp khi bỏ túi. Bấm lần nữa để sáng lại.

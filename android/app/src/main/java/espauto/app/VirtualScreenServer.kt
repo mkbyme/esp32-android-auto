@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.ContextWrapper
 import android.hardware.display.DisplayManager
 import android.hardware.display.VirtualDisplay
+import android.net.Uri
 import android.os.Binder
 import android.os.Build
 import android.os.Bundle
@@ -67,6 +68,8 @@ class VirtualScreenServer private constructor(private val appUid: Int) : IVirtua
         private const val ALWAYS_UNLOCKED = 1 shl 12
         private const val TOUCH_FEEDBACK_DISABLED = 1 shl 13
         private const val OWN_FOCUS = 1 shl 14
+        /** Chạm hay đặt chữ trên màn hình ảo không được giành bàn phím của màn hình thật. */
+        private const val STEAL_TOP_FOCUS_DISABLED = 1 shl 16
     }
 
     private val system: Context by lazy {
@@ -90,6 +93,7 @@ class VirtualScreenServer private constructor(private val appUid: Int) : IVirtua
     private var wake: PowerManager.WakeLock? = null
     @Volatile private var panelOff = false
     private var downTime = 0L
+    private val typer = MapsTyper()
     @Volatile private var owner: IBinder? = null
 
     override fun onTransact(code: Int, data: Parcel, reply: Parcel?, flags: Int): Boolean {
@@ -121,7 +125,7 @@ class VirtualScreenServer private constructor(private val appUid: Int) : IVirtua
         client.linkToDeath({ if (owner === client) close() }, 0); owner = client
         var flags = DisplayManager.VIRTUAL_DISPLAY_FLAG_PUBLIC or DisplayManager.VIRTUAL_DISPLAY_FLAG_OWN_CONTENT_ONLY or SUPPORTS_TOUCH
         if (Build.VERSION.SDK_INT >= 33) flags = flags or TRUSTED or OWN_DISPLAY_GROUP or ALWAYS_UNLOCKED or TOUCH_FEEDBACK_DISABLED
-        if (Build.VERSION.SDK_INT >= 34) flags = flags or OWN_FOCUS
+        if (Build.VERSION.SDK_INT >= 34) flags = flags or OWN_FOCUS or STEAL_TOP_FOCUS_DISABLED
         val dm = DisplayManager::class.java.getDeclaredConstructor(Context::class.java).apply { isAccessible = true }.newInstance(shell)
         val d = (if (Build.VERSION.SDK_INT >= 34)
             dm.createVirtualDisplay(android.hardware.display.VirtualDisplayConfig.Builder("esphud", size, size, dpi).setFlags(flags).setSurface(surface).setRequestedRefreshRate(FPS).build())
@@ -170,10 +174,27 @@ class VirtualScreenServer private constructor(private val appUid: Int) : IVirtua
 
     override fun launchMaps(): String? {
         val id = vd?.display?.displayId ?: return "màn hình ảo đã đóng"
-        val out = run("am", "start", "--display", "$id", "-a", "android.intent.action.MAIN", "-c", "android.intent.category.LAUNCHER",
-            "-n", "$MAPS/com.google.android.maps.MapsActivity")
-        return out.lineSequence().firstOrNull { it.startsWith("Error") }
+        return start(id, "-a", "android.intent.action.MAIN", "-c", "android.intent.category.LAUNCHER", "-n", "$MAPS/com.google.android.maps.MapsActivity")
     }
+
+    override fun search(query: String, mode: String?): String? {
+        val id = vd?.display?.displayId ?: return "màn hình ảo đã đóng"
+        val q = Uri.encode(query)
+        val uri = when (mode) { null -> "geo:0,0?q=$q"; "d", "l" -> "google.navigation:q=$q&mode=$mode"; else -> return "kiểu dẫn đường không hợp lệ" }
+        return start(id, "-a", "android.intent.action.VIEW", "-d", uri, "-p", MAPS)
+    }
+
+    override fun typeText(text: String, enter: Boolean): String? {
+        val id = vd?.display?.displayId ?: return "màn hình ảo đã đóng"
+        val t0 = SystemClock.uptimeMillis()
+        val e = try { typer.type(id, text) } catch (t: Throwable) { Log.w(TAG, "không đặt được chữ", t); "không đặt được chữ vào Google Maps" }
+        Log.i(TAG, "đặt chữ: ${SystemClock.uptimeMillis() - t0} ms${if (e == null) "" else ", không được"}")
+        if (e == null && enter) run("input", "-d", "$id", "keyevent", "ENTER")
+        return e
+    }
+
+    private fun start(id: Int, vararg intent: String) =
+        run("am", "start", "--display", "$id", *intent).lineSequence().firstOrNull { it.startsWith("Error") }
 
     override fun touch(action: Int, x: Float, y: Float) {
         val id = vd?.display?.displayId ?: return
@@ -190,6 +211,7 @@ class VirtualScreenServer private constructor(private val appUid: Int) : IVirtua
     @Synchronized override fun close() {
         val d = vd ?: return
         vd = null; owner = null
+        typer.close()
         if (panelOff) { panel(true); panelOff = false }
         runCatching { d.release() }
         runCatching { wake?.release() }; wake = null

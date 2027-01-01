@@ -21,7 +21,6 @@ class HudRenderer {
     private val big = text(29f, true); private val road = text(16f, true); private val small = text(15f, false)
     private val arrow = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF5BB974.toInt(); style = Paint.Style.STROKE; strokeWidth = 7f; strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND }
     private val head = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF5BB974.toInt() }
-    private var quality = 72
 
     private fun text(size: Float, bold: Boolean) = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
         color = Color.WHITE; textSize = size; textAlign = Paint.Align.CENTER
@@ -84,8 +83,8 @@ class HudRenderer {
         canvas.save(); canvas.translate(28f, 106f); layout.draw(canvas); canvas.restore()
     }
 
-    /** Nén JPEG, tự hạ chất lượng nếu ảnh quá phức tạp. */
-    fun jpeg(): ByteArray {
+    /** Nén JPEG, tự hạ chất lượng nếu ảnh vượt giới hạn gói tin. */
+    fun jpeg(quality: Int): ByteArray {
         var q = quality
         while (true) {
             val o = ByteArrayOutputStream(12000)

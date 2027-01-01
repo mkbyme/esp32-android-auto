@@ -9,9 +9,13 @@ import android.graphics.Color
 import android.net.Uri
 import android.os.*
 import android.provider.Settings
+import android.text.Editable
+import android.text.TextWatcher
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
+import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputMethodManager
 import android.widget.*
 import java.util.concurrent.Executors
 import kotlin.concurrent.thread
@@ -29,7 +33,12 @@ class MainActivity : Activity() {
     private lateinit var dark: Button
     private lateinit var pairing: Button
     private lateinit var auto: Button
+    private lateinit var finder: View
     private val touches = Executors.newSingleThreadExecutor()
+    private val typer = Executors.newSingleThreadExecutor()
+    private val typing = Any()
+    /** Chữ mới nhất trong ô địa điểm. */
+    @Volatile private var latest = ""
     private val h = Handler(Looper.getMainLooper())
     private val tick = object : Runnable { override fun run() { refresh(); h.postDelayed(this, 500) } }
 
@@ -40,6 +49,7 @@ class MainActivity : Activity() {
         fun button(t: String, f: () -> Unit) = Button(this).apply { text = t; isAllCaps = false; setOnClickListener { f() }; box.addView(this, LinearLayout.LayoutParams(-1, -2)) }
         image = ImageView(this).also { box.addView(it, LinearLayout.LayoutParams(pad * 12, pad * 12)) }
         status = TextView(this).apply { textSize = 16f; setTextColor(Color.WHITE); gravity = Gravity.CENTER; setPadding(0, pad, 0, pad) }.also { box.addView(it) }
+        finder = searchBox(pad).also { box.addView(it, LinearLayout.LayoutParams(-1, -2)) }
         toggle = button("") { if (HudService.running) HudService.stop(this) else begin() }
         source = button("") { HudService.setVirtualScreen(this, !HudService.virtualScreen(this)); refresh() }
         mode = button("") { HudService.setArrowMode(this, !HudService.arrowMode(this)); refresh() }
@@ -47,6 +57,17 @@ class MainActivity : Activity() {
         frame = button("") { HudService.setFullFrame(this, !HudService.fullFrame(this)); refresh() }
         maps = button("Đưa Google Maps lên màn tròn") { HudService.screen?.let { s -> thread { s.launchMaps() } } }
         dark = button("Làm tối màn hình (chạm đúp để sáng lại)") { startActivity(Intent(this, DarkActivity::class.java)) }
+        val quality = TextView(this).apply { setTextColor(Color.WHITE); setPadding(pad / 2, pad / 2, 0, 0) }.also { box.addView(it, LinearLayout.LayoutParams(-1, -2)) }
+        fun label() { quality.text = "Chất lượng ảnh JPEG: ${HudService.quality(this)} (cao thì nét hơn, tốn băng thông hơn)" }
+        box.addView(SeekBar(this).apply {
+            max = HudService.QUALITY.last - HudService.QUALITY.first; progress = HudService.quality(this@MainActivity) - HudService.QUALITY.first
+            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(s: SeekBar, p: Int, user: Boolean) { if (user) { HudService.setQuality(this@MainActivity, HudService.QUALITY.first + p); label() } }
+                override fun onStartTrackingTouch(s: SeekBar) {}
+                override fun onStopTrackingTouch(s: SeekBar) {}
+            })
+        }, LinearLayout.LayoutParams(-1, -2))
+        label()
         button("1. Ghép nối \"${BtLink.DEVICE_NAME}\" (cài đặt Bluetooth)") { startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS)) }
         pairing = button("2. Ghép nối gỡ lỗi Wi-Fi (một lần)") { pair() }
         auto = button("2. Mở Android Auto để bật Headunit Server") { openAndroidAuto() }
@@ -83,6 +104,45 @@ class MainActivity : Activity() {
         runCatching { startActivity(Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS)) }
     }
 
+    /** Bàn phím không hiện được cho ô nhập nằm trên màn hình ảo, nên gõ địa điểm ở đây rồi gửi sang Google Maps. */
+    private fun searchBox(pad: Int) = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL; isFocusableInTouchMode = true // không tự bật bàn phím khi mở app
+        val text = EditText(context).apply { hint = "Gõ địa điểm ở đây, rồi chạm gợi ý trên ảnh"; isSingleLine = true; setSelectAllOnFocus(true); imeOptions = EditorInfo.IME_ACTION_SEARCH; setTextColor(Color.WHITE); setHintTextColor(Color.GRAY) }
+        val note = TextView(context).apply { setTextColor(0xFFFDD663.toInt()); visibility = View.GONE }
+        fun go(mode: String?) {
+            val q = text.text.toString().trim(); val s = HudService.screen
+            if (q.isEmpty() || s == null) return
+            getSystemService(InputMethodManager::class.java).hideSoftInputFromWindow(text.windowToken, 0); text.clearFocus()
+            h.removeCallbacksAndMessages(typing)
+            latest = q
+            typer.execute {
+                // Không có ô tìm kiếm (ví dụ đang dẫn đường) thì mở tìm kiếm bằng đường dẫn.
+                val e = if (mode == null && s.typeText(q, true) == null) null else s.search(q, mode)
+                if (e != null) runOnUiThread { Toast.makeText(context, "Không tìm được: $e", Toast.LENGTH_LONG).show() }
+            }
+        }
+        // Gõ tới đâu gửi tới đó; chờ một nhịp để không gửi từng phím.
+        text.addTextChangedListener(object : TextWatcher {
+            override fun afterTextChanged(t: Editable) {
+                h.removeCallbacksAndMessages(typing)
+                val q = t.toString(); latest = q
+                if (q.isNotBlank()) h.postAtTime({ HudService.screen?.let { s -> if (!typer.isShutdown) typer.execute {
+                    if (q != latest) return@execute // đã gõ tiếp, bỏ chữ cũ
+                    val e = s.typeText(q, false); runOnUiThread { note.text = e; note.visibility = if (e == null) View.GONE else View.VISIBLE }
+                } } }, typing, SystemClock.uptimeMillis() + 500)
+            }
+            override fun beforeTextChanged(t: CharSequence?, a: Int, b: Int, c: Int) {}
+            override fun onTextChanged(t: CharSequence?, a: Int, b: Int, c: Int) {}
+        })
+        text.setOnEditorActionListener { _, a, _ -> if (a == EditorInfo.IME_ACTION_SEARCH) { go(null); true } else false }
+        addView(text, LinearLayout.LayoutParams(-1, -2)); addView(note)
+        addView(LinearLayout(context).apply {
+            for ((t, m) in listOf("Tìm" to null, "Đi xe máy" to "l", "Đi ô tô" to "d"))
+                addView(Button(context).apply { this.text = t; isAllCaps = false; setOnClickListener { go(m) } }, LinearLayout.LayoutParams(0, -2, 1f))
+        }, LinearLayout.LayoutParams(-1, -2))
+        setPadding(0, 0, 0, pad / 2)
+    }
+
     /** Chạm lên ảnh xem trước thành chạm trên màn hình ảo. */
     @SuppressLint("ClickableViewAccessibility")
     private fun touchMaps(v: View, e: MotionEvent): Boolean {
@@ -97,7 +157,7 @@ class MainActivity : Activity() {
         return true
     }
 
-    override fun onDestroy() { touches.shutdown(); super.onDestroy() }
+    override fun onDestroy() { touches.shutdown(); typer.shutdown(); super.onDestroy() }
 
     override fun onRequestPermissionsResult(c: Int, p: Array<out String>, r: IntArray) {
         if (c == 2) { if (r.firstOrNull() == PackageManager.PERMISSION_GRANTED) pair(); return }
@@ -136,7 +196,7 @@ class MainActivity : Activity() {
         frame.text = if (HudService.fullFrame(this)) "Khung: Tràn màn tròn" else "Khung: Vừa màn tròn"
         for (b in listOf(mode, rate, auto)) show(b, !vd)
         for (b in listOf(frame, pairing)) show(b, vd)
-        show(maps, vd && on); show(dark, vd && on)
+        show(finder, vd && on); show(maps, vd && on); show(dark, vd && on)
         image.setImageBitmap(HudService.preview)
         battery.isEnabled = !getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(packageName)
     }
