@@ -151,25 +151,29 @@ class VirtualScreenServer private constructor(private val appUid: Int) : IVirtua
         while (vd === d) {
             Thread.sleep(200)
             if (panelMethod == null) continue
+            // Màn hình ảo đã đóng cũng báo không ON; đừng hiểu nhầm là máy ngủ.
+            if (vd !== d) return
             if (!asleep(d)) {
                 val now = SystemClock.uptimeMillis()
                 if (panelOff && now - lastPoke > 2_000) {
                     lastPoke = now; stayAwake(now)
-                    panel(false) // độ sáng tự động đổi là hệ thống bật lại tấm nền
+                    whileOpen(d) { panel(false) } // độ sáng tự động đổi là hệ thống bật lại tấm nền
                 }
                 continue
             }
             val off = !panelOff || !sleptByButton()
-            if (off) cover(true) // phủ trước khi đánh thức để không nháy sáng
+            if (!whileOpen(d) { if (off) cover(true) }) return // phủ trước khi đánh thức để không nháy sáng
             run("input", "keyevent", "WAKEUP")
             for (i in 0 until 20) { if (!asleep(d)) break; Thread.sleep(50) }
-            if (vd !== d) return
+            if (!whileOpen(d) { panelOff = off; if (!off) { panel(true); cover(false) } }) return
             // Hệ thống có thể bật lại tấm nền khi chuyển trạng thái xong, nên nhắc lại vài lần.
-            if (off) repeat(4) { panel(false); Thread.sleep(150) } else { panel(true); cover(false) }
-            panelOff = off
+            if (off) repeat(4) { if (!whileOpen(d) { panel(false) }) return; Thread.sleep(150) }
             Log.i(TAG, "tấm nền ${if (off) "tắt" else "sáng"}")
         }
     }
+
+    /** Chỉ làm khi màn hình ảo còn mở, không xen vào giữa [close]: làm tối sau khi đóng thì không còn ai bật sáng lại. */
+    @Synchronized private fun whileOpen(d: VirtualDisplay, body: () -> Unit): Boolean { if (vd !== d) return false; body(); return true }
 
     /** Báo còn hoạt động để màn hình khóa không cho máy ngủ; không làm sáng tấm nền. */
     private fun stayAwake(now: Long) {
@@ -258,9 +262,9 @@ class VirtualScreenServer private constructor(private val appUid: Int) : IVirtua
     @Synchronized override fun close() {
         val d = vd ?: return
         vd = null; owner = null
-        typer.close()
         if (panelOff) { panel(true); panelOff = false }
         cover(false)
+        runCatching { typer.close() }
         runCatching { d.release() }
         runCatching { wake?.release() }; wake = null
     }
