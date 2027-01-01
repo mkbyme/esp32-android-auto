@@ -22,17 +22,26 @@ import java.util.concurrent.TimeUnit
 import kotlin.concurrent.thread
 
 /**
- * Giữ hai kết nối: Bluetooth tới ESP32 và phiên Android Auto tới Headunit Server trên máy này.
- * Android Auto chỉ được nối khi ESP32 đã nối, để không tốn pin khi không dùng.
+ * Giữ hai kết nối: Bluetooth tới ESP32 và nguồn hình. Nguồn hình là phiên Android Auto tới Headunit Server trên máy này,
+ * hoặc Google Maps trên màn hình ảo. Nguồn chỉ được mở khi ESP32 đã nối, để không tốn pin khi không dùng.
  */
 class HudService : Service() {
     companion object {
         private const val TAG = "ESPHUD"
         private const val MIN_FRAME_MS = 120L
+        private const val MAPS_AWAY = "Mở app ESP HUD, chọn Đưa Google Maps lên màn tròn"
         @Volatile var status = "Chưa chạy"; private set
         @Volatile var stats = ""; private set
         @Volatile var preview: Bitmap? = null; private set
         @Volatile var running = false; private set
+        /** Nguồn hình: Google Maps trên màn hình ảo thay cho Android Auto. Đổi khi đang dừng. */
+        fun virtualScreen(c: Context) = c.getSharedPreferences("hud", MODE_PRIVATE).getBoolean("virtual", false)
+        fun setVirtualScreen(c: Context, on: Boolean) = c.getSharedPreferences("hud", MODE_PRIVATE).edit().putBoolean("virtual", on).apply()
+        /** Màn hình ảo phủ hết màn tròn, góc bị cắt; false thì thu nhỏ để thấy đủ chỉ dẫn. */
+        fun fullFrame(c: Context) = c.getSharedPreferences("hud", MODE_PRIVATE).getBoolean("full", false)
+        fun setFullFrame(c: Context, on: Boolean) = c.getSharedPreferences("hud", MODE_PRIVATE).edit().putBoolean("full", on).apply()
+        /** Màn hình ảo đang chạy, để MainActivity điều khiển. */
+        @Volatile var screen: VirtualDisplaySource? = null; private set
         /** Chế độ mũi tên lớn, dùng khi Android Auto không hiện bản đồ (tuyến xe máy). */
         fun arrowMode(c: Context) = c.getSharedPreferences("hud", MODE_PRIVATE).getBoolean("arrow", false)
         fun setArrowMode(c: Context, on: Boolean) = c.getSharedPreferences("hud", MODE_PRIVATE).edit().putBoolean("arrow", on).apply()
@@ -49,10 +58,11 @@ class HudService : Service() {
     @Volatile private var link: BtLink? = null
     @Volatile private var nav = NavInfo()
     @Volatile private var decoder: MapDecoder? = null
+    private var virtual = false
     /** Có hình bản đồ thuộc phiên hiện tại; false thì phải gửi màn hình trạng thái, không giữ hình cũ. */
     @Volatile private var mapReady = false
     @Volatile private var aaConnected = false
-    @Volatile private var aaStatus = "Đang kết nối Android Auto"
+    @Volatile private var sourceStatus = "Đang kết nối Android Auto"
     @Volatile private var demo = false
     private val dirty = Semaphore(0)
     @Volatile private var located = false
@@ -74,8 +84,9 @@ class HudService : Service() {
         }
         alive = true; running = true
         wake = getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "esphud:run")
+        virtual = virtualScreen(this)
         thread(name = "bt") { btLoop() }
-        thread(name = "aa") { aaLoop() }
+        if (virtual) thread(name = "vd") { screenLoop() } else thread(name = "aa") { aaLoop() }
         return START_STICKY
     }
 
@@ -91,7 +102,10 @@ class HudService : Service() {
 
     private fun notification(s: String): Notification =
         Notification.Builder(this, "hud").setSmallIcon(R.drawable.ic_hud).setContentTitle("ESP HUD").setContentText(s).setOngoing(true)
-            .setContentIntent(PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)).build()
+            .setContentIntent(PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)).apply {
+                if (virtualScreen(this@HudService)) addAction(Notification.Action.Builder(null, "Làm tối màn hình",
+                    PendingIntent.getActivity(this@HudService, 1, Intent(this@HudService, DarkActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_IMMUTABLE)).build())
+            }.build()
 
     private fun setStatus(s: String) {
         if (s == status) return
@@ -127,32 +141,37 @@ class HudService : Service() {
 
     private fun pump(l: BtLink, r: HudRenderer, px: IntArray) {
         var lastSend = 0L; var lastKey = ""; var statT = SystemClock.elapsedRealtime(); var statA = 0; var statB = 0L; var dumpT = 0L
-        var timeT = 0L; var aliveT = 0L; var creditFail = 0; var wasArrow = arrowMode(this)
+        var timeT = 0L; var aliveT = 0L; var creditFail = 0; var wasArrow = arrowMode(this) && !virtual
         while (alive && l.alive) {
             val changed = dirty.tryAcquire(if (wasArrow) 100 else 300, TimeUnit.MILLISECONDS); dirty.drainPermits()
             // Giới hạn tốc độ để bớt nóng và tốn pin; luôn gửi khung mới nhất.
             val early = MIN_FRAME_MS - (SystemClock.elapsedRealtime() - lastSend)
             if (changed && early > 0) Thread.sleep(early)
-            val dec = decoder; val arrow = arrowMode(this)
+            val dec = decoder; val arrow = arrowMode(this) && !virtual; val src: FrameSource? = if (virtual) screen else dec
             if (arrow != wasArrow) { wasArrow = arrow; mapReady = false }
             dec?.wantFrames = !arrow; speed.set(arrow && located)
             val kmh = if (demo) (SystemClock.elapsedRealtime() / 1000 % 60).toInt() else speed.kmh()
             val nv = if (demo) demoNav() else nav
-            val live = mapReady && !arrow
+            var live = mapReady && !arrow && src != null
+            if (live && virtual) { // hình một màu: Maps đã rời màn hình ảo, không gửi khung trống
+                src!!.copyLatest(px)
+                if (screen?.asleep == true) { live = false; sourceStatus = "Màn hình điện thoại đã tắt" }
+                else if (screen?.blank == true) { live = false; sourceStatus = MAPS_AWAY }
+            }
             val minute = System.currentTimeMillis() / 60_000
             val key = "$minute " + when {
                 live -> "map"
                 arrow && aaConnected -> "$nv $kmh"
-                else -> aaStatus
+                else -> sourceStatus
             }
             val now = SystemClock.elapsedRealtime()
             if (timeT == 0L || now - timeT > 60_000) { timeT = now; l.sendTime() }
             if ((changed && live) || key != lastKey || now - lastSend >= (if (arrow) interval(this) else 5000)) {
                 if (!l.awaitCredit(3000)) { if (++creditFail >= 3) throw IOException("ESP32 không phản hồi"); continue }
                 creditFail = 0
-                if (live && dec != null) { dec.copyLatest(px); r.map(px, nv) }
+                if (live) { src!!.copyLatest(px); r.map(px, nv) }
                 else if (arrow && aaConnected) r.arrowOnly(nv, kmh)
-                else r.status("ESP HUD", aaStatus)
+                else r.status("ESP HUD", sourceStatus)
                 l.sendJpeg(r.jpeg())
                 lastKey = key; lastSend = now
                 preview = r.bitmap.copy(Bitmap.Config.ARGB_8888, false)
@@ -181,13 +200,13 @@ class HudService : Service() {
             if (link == null) { pause(500); continue }
             var wait = 5000L
             val started = SystemClock.elapsedRealtime()
-            aaStatus = "Đang kết nối Android Auto"; dirty.release()
+            sourceStatus = "Đang kết nối Android Auto"; dirty.release()
             val dec = MapDecoder { mapReady = session != null; dirty.release() }
             val s = AaSession(object : AaListener {
                 override fun log(s: String) { Log.i(TAG, "AA: $s") }
                 override fun onMapVideo(data: ByteArray, offset: Int, config: Boolean) = dec.feed(data, offset, config)
                 override fun onNav(nav: NavInfo) { this@HudService.nav = nav; dirty.release() }
-                override fun onConnected() { aaConnected = true; aaStatus = "Đang chờ bản đồ" }
+                override fun onConnected() { aaConnected = true; sourceStatus = "Đang chờ bản đồ" }
             }, night = { resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES })
             decoder = dec; session = s
             // Người dùng tắt ESP32 thì đóng phiên Android Auto.
@@ -198,13 +217,13 @@ class HudService : Service() {
             try {
                 s.run("127.0.0.1")
             } catch (e: ConnectException) {
-                aaStatus = "Hãy bật Headunit Server trong Android Auto"; wait = 5000
+                sourceStatus = "Hãy bật Headunit Server trong Android Auto"; wait = 5000
             } catch (e: SocketTimeoutException) {
                 // Server nhận kết nối rồi im: thử lại dồn dập chỉ làm nó kẹt thêm.
-                if (SystemClock.elapsedRealtime() - started < 15000) { aaStatus = "Headunit Server bị kẹt, hãy tắt rồi bật lại"; wait = 30000 }
-                else aaStatus = "Mất kết nối Android Auto"
+                if (SystemClock.elapsedRealtime() - started < 15000) { sourceStatus = "Headunit Server bị kẹt, hãy tắt rồi bật lại"; wait = 30000 }
+                else sourceStatus = "Mất kết nối Android Auto"
             } catch (e: Exception) {
-                Log.w(TAG, "phiên AA kết thúc", e); aaStatus = "Mất kết nối Android Auto"
+                Log.w(TAG, "phiên AA kết thúc", e); sourceStatus = "Mất kết nối Android Auto"
             } finally {
                 session = null; aaConnected = false; mapReady = false; nav = NavInfo(); decoder = null; dec.close(); dirty.release()
             }
@@ -212,9 +231,41 @@ class HudService : Service() {
         }
     }
 
+    // ---- Màn hình ảo ----
+
+    private fun screenLoop() {
+        while (alive) {
+            if (link == null) { pause(500); continue }
+            val remote = ScreenServer.get(this) ?: run {
+                sourceStatus = "Đang khởi động màn hình ảo"; dirty.release()
+                try { AdbShell.startServer(this); ScreenServer.get(this) ?: throw IOException("Tiến trình màn hình ảo không phản hồi") }
+                catch (e: Exception) { Log.w(TAG, "không khởi động được màn hình ảo", e); sourceStatus = AdbShell.explain(this, e); null }
+            }
+            if (remote == null) { dirty.release(); pause(5000); continue }
+            sourceStatus = "Đang mở Google Maps"; dirty.release()
+            var s: VirtualDisplaySource? = null
+            val v = VirtualDisplaySource(this, remote) { mapReady = s != null && screen === s; dirty.release() }
+            s = v; screen = v
+            // Người dùng tắt ESP32 thì đóng màn hình ảo.
+            thread(name = "vd-watch", isDaemon = true) {
+                var gone = 0
+                while (screen === v) { Thread.sleep(1000); gone = if (link == null) gone + 1 else 0; if (gone > 20 || !alive) { v.close(); break } }
+            }
+            try {
+                v.run { sourceStatus = "Đang chờ Google Maps" }
+                sourceStatus = "Màn hình ảo đã đóng, đang mở lại"
+            } catch (e: Exception) {
+                Log.w(TAG, "màn hình ảo lỗi", e); sourceStatus = e.message ?: "Không mở được màn hình ảo"
+            } finally {
+                screen = null; mapReady = false; v.close(); dirty.release()
+            }
+            pause(4000)
+        }
+    }
+
     override fun onDestroy() {
         alive = false; running = false; speed.set(false)
-        thread { session?.close(); link?.close() }
+        thread { session?.close(); screen?.close(); link?.close() }
         status = "Đã dừng"; stats = ""; preview = null
         super.onDestroy()
     }

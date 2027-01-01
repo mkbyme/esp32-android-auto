@@ -18,5 +18,10 @@ class CoreTest {
         assertEquals(300, r.int(1)); assertEquals("Đường Láng", r.str(2)); assertEquals(-1, r.msg(3)!!.int(1)); assertEquals(1, r.int(4)); assertNull(r.int(9))
     }
     @Test fun protobufTruncated() { assertFailsWith<IllegalArgumentException> { PbReader(byteArrayOf(0x12, 10, 1)) } }
+    @Test fun selfSignedCertificate() {
+        val k = java.security.KeyPairGenerator.getInstance("RSA").apply { initialize(2048) }.generateKeyPair()
+        val c = SelfSigned.create(k, "ESP HUD"); c.verify(k.public); c.checkValidity()
+        assertEquals("CN=ESP HUD", c.subjectX500Principal.name); assertEquals(k.public, c.publicKey)
+    }
     @Test fun distance() { assertEquals("250 m", distanceText("250", 1)); assertEquals("1,2 km", distanceText("1,2", 3)); assertNull(distanceText("", 1)) }
 }

@@ -9,6 +9,7 @@ android {
     compileSdk = 36
     defaultConfig {
         applicationId = "espauto.hud"; minSdk = 29; targetSdk = 35
+        ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
         versionCode = appVersion.split(".").fold(0) { a, p -> a * 100 + p.toInt() }; versionName = appVersion
     }
     if (keystore != null) {
@@ -20,7 +21,12 @@ android {
     }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
     kotlinOptions { jvmTarget = "17" }
-    buildFeatures { buildConfig = true }
+    buildFeatures { buildConfig = true; aidl = true }
+    buildTypes.getByName("debug") { applicationIdSuffix = ".debug" } // cài song song với bản phát hành
     lint { checkReleaseBuilds = false }
 }
-dependencies { implementation(project(":core")) }
+dependencies {
+    implementation(project(":core"))
+    implementation("com.github.MuntashirAkon:libadb-android:3.1.1") // nối gỡ lỗi Wi-Fi của chính máy này
+    implementation("org.conscrypt:conscrypt-android:2.5.3")
+}

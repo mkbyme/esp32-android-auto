@@ -11,6 +11,9 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
+    <queries>
+        <package android:name="com.google.android.apps.maps" />
+    </queries>
     <application android:label="ESP HUD" android:icon="@drawable/ic_hud" android:allowBackup="false"
         android:theme="@android:style/Theme.Material.NoActionBar">
         <activity android:name=".MainActivity" android:exported="true" android:launchMode="singleTask">
@@ -19,6 +22,12 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <activity android:name=".DarkActivity" android:exported="false" android:taskAffinity="" android:excludeFromRecents="true" android:launchMode="singleInstance"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|uiMode|density" />
         <service android:name=".HudService" android:exported="false" android:foregroundServiceType="connectedDevice|location" />
+        <!-- Tiến trình shell trao binder qua đây; quyền này chỉ hệ thống và shell có. -->
+        <provider android:name=".ScreenProvider" android:authorities="${applicationId}.screen" android:exported="true"
+            android:permission="android.permission.INTERACT_ACROSS_USERS_FULL" />
+        <receiver android:name=".PairReceiver" android:exported="false" />
     </application>
 </manifest>

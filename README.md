@@ -9,11 +9,18 @@ Google Maps -> Android Auto -> Headunit Server (127.0.0.1:5277) -> app ESP HUD
             -> ảnh JPEG 240x240 -> Bluetooth SPP -> ESP32 -> màn tròn
 ```
 
+Hoặc, không cần Android Auto (thử nghiệm):
+
+```
+Google Maps trên màn hình ảo 400x400 -> app ESP HUD -> ảnh JPEG -> Bluetooth SPP -> ESP32
+```
+
 ## Tính năng
 
 - **Bản đồ (ô tô)**: bản đồ Google Maps kèm dải chỉ dẫn.
 - **Mũi tên lớn (xe máy)**: mũi tên, khoảng cách, tên đường, giờ đến và tốc độ hiện tại (GPS của điện thoại). Chu kỳ làm mới 0,5 / 1 / 2 / 5 giây, mặc định 1 giây.
-- Giờ hiện tại ở trên cùng khi đang dẫn đường.
+- **Google Maps trên màn hình ảo (thử nghiệm)**: nguồn hình thay cho Android Auto, xem [bên dưới](#nguồn-màn-hình-ảo-thử-nghiệm).
+- Giờ hiện tại ở trên cùng khi đang dẫn đường (nguồn Android Auto).
 - Giờ và ngày trên màn chờ và màn mất kết nối.
 - Tự nối lại Bluetooth. Tiếng chỉ đường vẫn phát ở điện thoại.
 
@@ -29,6 +36,35 @@ Google Maps -> Android Auto -> Headunit Server (127.0.0.1:5277) -> app ESP HUD
 Chưa kiểm tra: đi đường thực tế, tốc độ khi đang chạy xe, mức tốn pin trên chuyến dài.
 
 Android Auto chỉ hiện bản đồ dẫn đường cho tuyến ô tô. Với tuyến xe máy, bản đồ bị che bởi thông báo "hãy chuyển sang đường lái xe", nên hãy dùng chế độ mũi tên lớn.
+
+## Nguồn màn hình ảo (thử nghiệm)
+
+Google Maps chạy trên một màn hình ảo riêng, nên điện thoại vẫn dùng được việc khác. App tự nối vào **Gỡ lỗi qua Wi-Fi** của chính điện thoại để khởi động một tiến trình có quyền `shell`, không cần root hay máy tính. Cần Android 11 trở lên.
+
+| | Android Auto | Màn hình ảo |
+|---|---|---|
+| Cần bật trước | Headunit Server | Gỡ lỗi qua Wi-Fi, một lần sau mỗi lần khởi động máy hoặc cập nhật app |
+| Bản đồ cho tuyến xe máy | Không | Có |
+| Mũi tên lớn, tốc độ GPS | Có | Không, chỉ có hình của Google Maps |
+| Tắt màn hình điện thoại | Được, máy ngủ bình thường | Phủ đen, hoặc tắt tấm nền bằng nút nguồn (Android 15); máy không ngủ nên tốn pin hơn |
+
+Cách dùng:
+
+1. Lần đầu: nối Wi-Fi, bật **Gỡ lỗi qua Wi-Fi** trong Tùy chọn nhà phát triển. Trong ESP HUD, chạm **Nguồn hình** để chuyển sang màn hình ảo, rồi **Ghép nối gỡ lỗi Wi-Fi**. Mở *Ghép nối thiết bị bằng mã* trong Cài đặt, kéo thông báo của ESP HUD xuống và nhập mã ngay tại đó (rời màn hình Cài đặt là mã hết hiệu lực).
+2. Sau mỗi lần khởi động máy: nối Wi-Fi, bật Gỡ lỗi qua Wi-Fi, bấm **Bắt đầu**. Khi bản đồ đã hiện thì không cần Wi-Fi nữa.
+3. Chọn điểm đến trong Google Maps trước khi bấm Bắt đầu, hoặc chạm thẳng lên ảnh xem trước trong ESP HUD.
+4. Giảm sáng điện thoại theo một trong hai cách, bản đồ vẫn chạy:
+   - **Làm tối màn hình** (trong app hoặc trong thông báo): phủ đen và chặn chạm, không khóa máy. Chạm đúp để sáng lại.
+   - Nút nguồn (Android 15 trở lên): khóa máy và tắt tấm nền, hợp khi bỏ túi. Bấm lần nữa để sáng lại.
+
+Nút **Khung** chọn giữa *Vừa* (thấy đủ bảng chỉ dẫn) và *Tràn* (bản đồ lớn hơn, góc bị màn tròn cắt).
+
+Lưu ý:
+
+- Android Auto phải đang ngắt. Khi nó nối, Google Maps chỉ hiện danh sách bước rẽ thay cho bản đồ.
+- Mở Google Maps từ màn hình chính sẽ kéo nó khỏi màn hình ảo. Chạm **Đưa Google Maps lên màn tròn** để đưa về.
+- ESP HUD giữ một khóa adb trong thư mục riêng của app, tức là có quyền khá mạnh trên điện thoại. Thu hồi ở *Thu hồi quyền truy cập vào công cụ gỡ lỗi adb*.
+- Cách này dùng API ẩn của Android nên có thể hỏng sau khi cập nhật hệ thống.
 
 ## Phần cứng
 
@@ -47,7 +83,7 @@ Board khác chân thì sửa trong [firmware/src/board.h](firmware/src/board.h).
 
 Tải file ở trang [Releases](https://github.com/mkbyme/esp32-android-auto/releases), rồi làm tiếp từ [bước 3](#3-điện-thoại-một-lần):
 
-- `esp-hud-vX.Y.Z.apk`: cài lên điện thoại. Nếu đang có bản tự build (debug) thì gỡ ra trước, vì hai bản khác chữ ký.
+- `esp-hud-vX.Y.Z.apk`: cài lên điện thoại. Bản tự build (debug) có mã ứng dụng riêng nên cài song song được; chỉ chạy một bản mỗi lúc.
 - `esp-hud-firmware-vX.Y.Z.bin`: nạp vào ESP32 từ địa chỉ 0. Nạp cách này xóa thông tin ghép nối trên ESP32, nên có thể phải ghép nối lại.
 
 ```
@@ -116,6 +152,8 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 | Đồng hồ hiện "--:--" | ESP32 vừa cấp nguồn, chưa nhận giờ từ điện thoại; nối app một lần là có |
 | "Mất kết nối" trên màn tròn | App đã dừng hoặc ngoài tầm Bluetooth; app tự nối lại nếu đang chạy |
 | Hết chạy sau khi cập nhật Android Auto | Google có thể đã đổi giao thức. Nên tắt tự cập nhật Android Auto khi đang chạy ổn |
+| "Hãy nối Wi-Fi và bật Gỡ lỗi qua Wi-Fi" | Tiến trình màn hình ảo chưa chạy, thường do vừa khởi động lại máy hoặc cập nhật app |
+| Màn tròn hiện danh sách bước rẽ thay cho bản đồ | Android Auto đang nối; ngắt nó hoặc Stop head unit server |
 
 Không dò cổng 5277 bằng công cụ khác: kết nối mà không bắt tay có thể làm Headunit Server kẹt tới khi tắt bật lại.
 

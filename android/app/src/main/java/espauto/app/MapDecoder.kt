@@ -9,7 +9,7 @@ import espauto.core.AaSession
 import kotlin.concurrent.thread
 
 /** Giải mã H.264 không cần màn hình, cắt ô bản đồ ở giữa và thu nửa thành 240x240 ARGB. */
-class MapDecoder(private val onFrame: () -> Unit) {
+class MapDecoder(private val onFrame: () -> Unit) : FrameSource {
     companion object { const val SIZE = 240 }
 
     private val codec = MediaCodec.createDecoderByType(MediaFormat.MIMETYPE_VIDEO_AVC)
@@ -38,7 +38,7 @@ class MapDecoder(private val onFrame: () -> Unit) {
         codec.queueInputBuffer(i, 0, d.size - off, System.nanoTime() / 1000, if (config) MediaCodec.BUFFER_FLAG_CODEC_CONFIG else 0)
     }
 
-    fun copyLatest(dst: IntArray) = synchronized(lock) { latest.copyInto(dst); Unit }
+    override fun copyLatest(dst: IntArray) = synchronized(lock) { latest.copyInto(dst); Unit }
 
     private fun drain() {
         val info = MediaCodec.BufferInfo()
