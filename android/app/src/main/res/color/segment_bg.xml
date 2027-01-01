@@ -1,0 +1,6 @@
+<!-- Mục đang chọn vẫn phải thấy được khi cả nhóm bị khóa. -->
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:color="@color/secondary_container" android:state_checked="true" android:state_enabled="true" />
+    <item android:alpha="0.5" android:color="@color/secondary_container" android:state_checked="true" />
+    <item android:color="@android:color/transparent" />
+</selector>

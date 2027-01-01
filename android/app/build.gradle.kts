@@ -21,12 +21,13 @@ android {
     }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
     kotlinOptions { jvmTarget = "17" }
-    buildFeatures { buildConfig = true; aidl = true }
+    buildFeatures { buildConfig = true; aidl = true; viewBinding = true }
     buildTypes.getByName("debug") { applicationIdSuffix = ".debug" } // cài song song với bản phát hành
     lint { checkReleaseBuilds = false }
 }
 dependencies {
     implementation(project(":core"))
+    implementation("com.google.android.material:material:1.13.0")
     implementation("com.github.MuntashirAkon:libadb-android:3.1.1") // nối gỡ lỗi Wi-Fi của chính máy này
     implementation("org.conscrypt:conscrypt-android:2.5.3")
 }

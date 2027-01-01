@@ -29,11 +29,13 @@ class HudService : Service() {
     companion object {
         private const val TAG = "ESPHUD"
         private const val MIN_FRAME_MS = 120L
-        private const val MAPS_AWAY = "Mở app ESP HUD, chọn Đưa Google Maps lên màn tròn"
+        private const val MAPS_AWAY = "Mở app ESP HUD, chọn Đưa Maps lên"
         @Volatile var status = "Chưa chạy"; private set
         @Volatile var stats = ""; private set
         @Volatile var preview: Bitmap? = null; private set
         @Volatile var running = false; private set
+        /** ESP32 đang nối. */
+        @Volatile var linked = false; private set
         /** Nguồn hình: Google Maps trên màn hình ảo thay cho Android Auto. Đổi khi đang dừng. */
         fun virtualScreen(c: Context) = c.getSharedPreferences("hud", MODE_PRIVATE).getBoolean("virtual", false)
         fun setVirtualScreen(c: Context, on: Boolean) = c.getSharedPreferences("hud", MODE_PRIVATE).edit().putBoolean("virtual", on).apply()
@@ -129,7 +131,7 @@ class HudService : Service() {
                 if (d == null) { setStatus("Chưa ghép nối \"${BtLink.DEVICE_NAME}\" trong cài đặt Bluetooth"); pause(3000); continue }
                 setStatus("Đang nối ESP32…")
                 BtLink.connect(d).use { l ->
-                    link = l; wake.acquire(); setStatus("Đã nối ESP32")
+                    link = l; linked = true; wake.acquire(); setStatus("Đã nối ESP32")
                     pump(l, r, px)
                 }
             } catch (e: IOException) {
@@ -137,7 +139,7 @@ class HudService : Service() {
             } catch (e: SecurityException) {
                 setStatus("Thiếu quyền Bluetooth")
             } finally {
-                link = null; speed.set(false); if (wake.isHeld) wake.release()
+                link = null; linked = false; speed.set(false); if (wake.isHeld) wake.release()
             }
             pause(4000)
         }
@@ -270,7 +272,7 @@ class HudService : Service() {
     }
 
     override fun onDestroy() {
-        alive = false; running = false; speed.set(false)
+        alive = false; running = false; linked = false; speed.set(false)
         thread { session?.close(); screen?.close(); link?.close() }
         status = "Đã dừng"; stats = ""; preview = null
         super.onDestroy()

@@ -2,38 +2,45 @@ package espauto.app
 
 import android.Manifest
 import android.annotation.SuppressLint
-import android.app.Activity
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.graphics.Color
+import android.content.res.ColorStateList
+import android.graphics.Bitmap
 import android.net.Uri
 import android.os.*
 import android.provider.Settings
 import android.text.Editable
 import android.text.TextWatcher
-import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
-import android.widget.*
+import android.widget.TextView
+import android.widget.Toast
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.SystemBarStyle
+import androidx.appcompat.app.AppCompatActivity
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.children
+import androidx.core.view.isVisible
+import com.google.android.material.bottomsheet.BottomSheetBehavior
+import com.google.android.material.bottomsheet.BottomSheetDialog
+import com.google.android.material.button.MaterialButton
+import com.google.android.material.button.MaterialButtonToggleGroup
+import espauto.app.databinding.ActivityMainBinding
+import espauto.app.databinding.ItemSetupBinding
+import espauto.app.databinding.SheetSettingsBinding
 import java.util.concurrent.Executors
 import kotlin.concurrent.thread
 
-class MainActivity : Activity() {
-    private lateinit var status: TextView
-    private lateinit var image: ImageView
-    private lateinit var toggle: Button
-    private lateinit var battery: Button
-    private lateinit var mode: Button
-    private lateinit var rate: Button
-    private lateinit var source: Button
-    private lateinit var frame: Button
-    private lateinit var maps: Button
-    private lateinit var dark: Button
-    private lateinit var pairing: Button
-    private lateinit var auto: Button
-    private lateinit var finder: View
+class MainActivity : AppCompatActivity() {
+    private lateinit var ui: ActivityMainBinding
+    private var sheet: SheetSettingsBinding? = null
+    private var dialog: BottomSheetDialog? = null
+    private var shown: Bitmap? = null
+    /** Trạng thái đang vẽ trên nút Bắt đầu/Dừng; null là chưa vẽ. */
+    private var drawnRunning: Boolean? = null
     private val touches = Executors.newSingleThreadExecutor()
     private val typer = Executors.newSingleThreadExecutor()
     private val typing = Any()
@@ -42,40 +49,56 @@ class MainActivity : Activity() {
     private val h = Handler(Looper.getMainLooper())
     private val tick = object : Runnable { override fun run() { refresh(); h.postDelayed(this, 500) } }
 
+    @SuppressLint("ClickableViewAccessibility")
     override fun onCreate(b: Bundle?) {
+        enableEdgeToEdge(SystemBarStyle.dark(0), SystemBarStyle.dark(0))
         super.onCreate(b)
-        val pad = (20 * resources.displayMetrics.density).toInt()
-        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL; setPadding(pad, pad * 3, pad, pad); setBackgroundColor(Color.BLACK) }
-        fun button(t: String, f: () -> Unit) = Button(this).apply { text = t; isAllCaps = false; setOnClickListener { f() }; box.addView(this, LinearLayout.LayoutParams(-1, -2)) }
-        image = ImageView(this).also { box.addView(it, LinearLayout.LayoutParams(pad * 12, pad * 12)) }
-        status = TextView(this).apply { textSize = 16f; setTextColor(Color.WHITE); gravity = Gravity.CENTER; setPadding(0, pad, 0, pad) }.also { box.addView(it) }
-        finder = searchBox(pad).also { box.addView(it, LinearLayout.LayoutParams(-1, -2)) }
-        toggle = button("") { if (HudService.running) HudService.stop(this) else begin() }
-        source = button("") { HudService.setVirtualScreen(this, !HudService.virtualScreen(this)); refresh() }
-        mode = button("") { HudService.setArrowMode(this, !HudService.arrowMode(this)); refresh() }
-        rate = button("") { chooseInterval() }
-        frame = button("") { HudService.setFullFrame(this, !HudService.fullFrame(this)); refresh() }
-        maps = button("Đưa Google Maps lên màn tròn") { HudService.screen?.let { s -> thread { s.launchMaps() } } }
-        dark = button("Làm tối màn hình (chạm đúp để sáng lại)") { startActivity(Intent(this, DarkActivity::class.java)) }
-        val quality = TextView(this).apply { setTextColor(Color.WHITE); setPadding(pad / 2, pad / 2, 0, 0) }.also { box.addView(it, LinearLayout.LayoutParams(-1, -2)) }
-        fun label() { quality.text = "Chất lượng ảnh JPEG: ${HudService.quality(this)} (cao thì nét hơn, tốn băng thông hơn)" }
-        box.addView(SeekBar(this).apply {
-            max = HudService.QUALITY.last - HudService.QUALITY.first; progress = HudService.quality(this@MainActivity) - HudService.QUALITY.first
-            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
-                override fun onProgressChanged(s: SeekBar, p: Int, user: Boolean) { if (user) { HudService.setQuality(this@MainActivity, HudService.QUALITY.first + p); label() } }
-                override fun onStartTrackingTouch(s: SeekBar) {}
-                override fun onStopTrackingTouch(s: SeekBar) {}
-            })
-        }, LinearLayout.LayoutParams(-1, -2))
-        label()
-        button("1. Ghép nối \"${BtLink.DEVICE_NAME}\" (cài đặt Bluetooth)") { startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS)) }
-        pairing = button("2. Ghép nối gỡ lỗi Wi-Fi (một lần)") { pair() }
-        auto = button("2. Mở Android Auto để bật Headunit Server") { openAndroidAuto() }
-        battery = button("3. Cho phép chạy nền không giới hạn pin") { askBattery() }
-        image.setOnTouchListener { v, e -> touchMaps(v, e) }
+        ui = ActivityMainBinding.inflate(layoutInflater); setContentView(ui.root)
+        ViewCompat.setOnApplyWindowInsetsListener(ui.root) { v, w ->
+            val i = w.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout() or WindowInsetsCompat.Type.ime())
+            v.setPadding(i.left, i.top, i.right, i.bottom)
+            ui.toggle.isVisible = !w.isVisible(WindowInsetsCompat.Type.ime()) // nhường chỗ khi đang gõ
+            WindowInsetsCompat.CONSUMED
+        }
         applyMode(intent)
-        setContentView(ScrollView(this).apply { setBackgroundColor(Color.BLACK); addView(box) })
+        ui.bar.setOnMenuItemClickListener { openSettings(); true }
+        ui.setup.setOnClickListener { openSettings() }
+        ui.toggle.setOnClickListener { if (HudService.running) HudService.stop(this) else begin() }
+        ui.source.onPick { HudService.setVirtualScreen(this, it == R.id.sourceVirtual) }
+        ui.mode.onPick { HudService.setArrowMode(this, it == R.id.modeArrow) }
+        ui.maps.setOnClickListener { HudService.screen?.let { s -> thread { s.launchMaps() } } }
+        ui.dark.setOnClickListener { startActivity(Intent(this, DarkActivity::class.java)) }
+        ui.image.setOnTouchListener { v, e -> touchMaps(v, e) }
+        setupSearch()
+        // Chữ lớn thì không đủ chỗ cho biểu tượng nằm cạnh chữ.
+        if (resources.configuration.fontScale > 1.15f) for (q in listOf(ui.go, ui.goBike, ui.goCar, ui.maps, ui.dark)) (q as MaterialButton).icon = null
         if (intent.getBooleanExtra("start", false)) begin()
+    }
+
+    /** Chỉ báo khi người dùng chọn nút khác; refresh() gọi [pick] nên không được ghi ngược lại cài đặt. */
+    private fun MaterialButtonToggleGroup.onPick(f: (Int) -> Unit) = children.forEach { b -> b.setOnClickListener { f(b.id); refresh() } }
+    private fun MaterialButtonToggleGroup.pick(id: Int) { if (checkedButtonId != id) check(id) }
+    private fun TextView.show(s: String) { if (text.toString() != s) text = s }
+
+    private fun openSettings() {
+        if (dialog != null) return
+        val s = SheetSettingsBinding.inflate(layoutInflater)
+        fun ItemSetupBinding.fill(i: Int, t: Int, n: Int, f: () -> Unit) { icon.setImageResource(i); title.setText(t); note.setText(n); root.setOnClickListener { f() } }
+        s.bluetooth.fill(R.drawable.ic_bluetooth, R.string.bt_title, R.string.bt_note) { startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS)) }
+        s.wifi.fill(R.drawable.ic_wifi, R.string.wifi_title, R.string.wifi_note) { pair() }
+        s.auto.fill(R.drawable.ic_car, R.string.aa_title, R.string.aa_note) { openAndroidAuto() }
+        s.battery.fill(R.drawable.ic_battery, R.string.battery_title, R.string.battery_note) { askBattery() }
+        s.interval.onPick { id -> HudService.setInterval(this, INTERVAL_IDS.first { it.first == id }.second) }
+        s.frame.onPick { HudService.setFullFrame(this, it == R.id.frameFull) }
+        s.quality.value = HudService.quality(this).toFloat(); s.qualityValue.text = "${HudService.quality(this)}"
+        s.quality.addOnChangeListener { _, v, user -> if (user) { HudService.setQuality(this, v.toInt()); s.qualityValue.text = "${v.toInt()}" } }
+        sheet = s
+        dialog = BottomSheetDialog(this).apply {
+            setContentView(s.root)
+            behavior.skipCollapsed = true; behavior.state = BottomSheetBehavior.STATE_EXPANDED
+            setOnDismissListener { sheet = null; dialog = null }
+        }
+        refresh(); dialog?.show()
     }
 
     override fun onNewIntent(i: Intent) { super.onNewIntent(i); intent = i; applyMode(i); if (i.getBooleanExtra("start", false)) begin() }
@@ -105,10 +128,8 @@ class MainActivity : Activity() {
     }
 
     /** Bàn phím không hiện được cho ô nhập nằm trên màn hình ảo, nên gõ địa điểm ở đây rồi gửi sang Google Maps. */
-    private fun searchBox(pad: Int) = LinearLayout(this).apply {
-        orientation = LinearLayout.VERTICAL; isFocusableInTouchMode = true // không tự bật bàn phím khi mở app
-        val text = EditText(context).apply { hint = "Gõ địa điểm ở đây, rồi chạm gợi ý trên ảnh"; isSingleLine = true; setSelectAllOnFocus(true); imeOptions = EditorInfo.IME_ACTION_SEARCH; setTextColor(Color.WHITE); setHintTextColor(Color.GRAY) }
-        val note = TextView(context).apply { setTextColor(0xFFFDD663.toInt()); visibility = View.GONE }
+    private fun setupSearch() {
+        val text = ui.query
         fun go(mode: String?) {
             val q = text.text.toString().trim(); val s = HudService.screen
             if (q.isEmpty() || s == null) return
@@ -118,7 +139,7 @@ class MainActivity : Activity() {
             typer.execute {
                 // Không có ô tìm kiếm (ví dụ đang dẫn đường) thì mở tìm kiếm bằng đường dẫn.
                 val e = if (mode == null && s.typeText(q, true) == null) null else s.search(q, mode)
-                if (e != null) runOnUiThread { Toast.makeText(context, "Không tìm được: $e", Toast.LENGTH_LONG).show() }
+                if (e != null) runOnUiThread { Toast.makeText(this, "Không tìm được: $e", Toast.LENGTH_LONG).show() }
             }
         }
         // Gõ tới đâu gửi tới đó; chờ một nhịp để không gửi từng phím.
@@ -128,19 +149,14 @@ class MainActivity : Activity() {
                 val q = t.toString(); latest = q
                 if (q.isNotBlank()) h.postAtTime({ HudService.screen?.let { s -> if (!typer.isShutdown) typer.execute {
                     if (q != latest) return@execute // đã gõ tiếp, bỏ chữ cũ
-                    val e = s.typeText(q, false); runOnUiThread { note.text = e; note.visibility = if (e == null) View.GONE else View.VISIBLE }
+                    val e = s.typeText(q, false); runOnUiThread { ui.queryBox.helperText = e }
                 } } }, typing, SystemClock.uptimeMillis() + 500)
             }
             override fun beforeTextChanged(t: CharSequence?, a: Int, b: Int, c: Int) {}
             override fun onTextChanged(t: CharSequence?, a: Int, b: Int, c: Int) {}
         })
         text.setOnEditorActionListener { _, a, _ -> if (a == EditorInfo.IME_ACTION_SEARCH) { go(null); true } else false }
-        addView(text, LinearLayout.LayoutParams(-1, -2)); addView(note)
-        addView(LinearLayout(context).apply {
-            for ((t, m) in listOf("Tìm" to null, "Đi xe máy" to "l", "Đi ô tô" to "d"))
-                addView(Button(context).apply { this.text = t; isAllCaps = false; setOnClickListener { go(m) } }, LinearLayout.LayoutParams(0, -2, 1f))
-        }, LinearLayout.LayoutParams(-1, -2))
-        setPadding(0, 0, 0, pad / 2)
+        ui.go.setOnClickListener { go(null) }; ui.goBike.setOnClickListener { go("l") }; ui.goCar.setOnClickListener { go("d") }
     }
 
     /** Chạm lên ảnh xem trước thành chạm trên màn hình ảo. */
@@ -157,22 +173,14 @@ class MainActivity : Activity() {
         return true
     }
 
-    override fun onDestroy() { touches.shutdown(); typer.shutdown(); super.onDestroy() }
+    override fun onDestroy() { dialog?.dismiss(); touches.shutdown(); typer.shutdown(); super.onDestroy() }
 
     override fun onRequestPermissionsResult(c: Int, p: Array<out String>, r: IntArray) {
+        super.onRequestPermissionsResult(c, p, r)
         if (c == 2) { if (r.firstOrNull() == PackageManager.PERMISSION_GRANTED) pair(); return }
         if (Build.VERSION.SDK_INT < 31 || checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED)
             HudService.start(this, intent.getBooleanExtra("demo", false))
         else Toast.makeText(this, "Cần quyền Thiết bị ở gần để nối ESP32", Toast.LENGTH_LONG).show()
-    }
-
-    private fun label(ms: Int) = (if (ms % 1000 == 0) "${ms / 1000}" else "0,5") + " giây"
-
-    private fun chooseInterval() {
-        val v = HudService.INTERVALS
-        android.app.AlertDialog.Builder(this).setTitle("Cập nhật mũi tên mỗi")
-            .setSingleChoiceItems(v.map { label(it) }.toTypedArray(), v.indexOf(HudService.interval(this))) { d, i -> HudService.setInterval(this, v[i]); d.dismiss(); refresh() }
-            .show()
     }
 
     private fun openAndroidAuto() {
@@ -185,22 +193,44 @@ class MainActivity : Activity() {
     private fun askBattery() = startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:$packageName")))
 
     private fun refresh() {
-        toggle.text = if (HudService.running) "Dừng" else "Bắt đầu"
-        status.text = listOf(HudService.status, HudService.stats).filter { it.isNotEmpty() }.joinToString("\n")
-        mode.text = if (HudService.arrowMode(this)) "Chế độ: Mũi tên lớn (xe máy)" else "Chế độ: Bản đồ (ô tô)"
-        rate.text = "Cập nhật mũi tên: ${label(HudService.interval(this))}"
-        val vd = HudService.virtualScreen(this); val on = HudService.screen != null
-        fun show(v: View, yes: Boolean) { v.visibility = if (yes) View.VISIBLE else View.GONE }
-        source.text = if (vd) "Nguồn hình: Google Maps trên màn hình ảo" else "Nguồn hình: Android Auto"
-        source.isEnabled = !HudService.running
-        frame.text = if (HudService.fullFrame(this)) "Khung: Tràn màn tròn" else "Khung: Vừa màn tròn"
-        for (b in listOf(mode, rate, auto)) show(b, !vd)
-        for (b in listOf(frame, pairing)) show(b, vd)
-        show(finder, vd && on); show(maps, vd && on); show(dark, vd && on)
-        image.setImageBitmap(HudService.preview)
-        battery.isEnabled = !getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(packageName)
+        val run = HudService.running; val vd = HudService.virtualScreen(this); val on = vd && HudService.screen != null
+        val battery = getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(packageName); val paired = AdbShell.paired(this)
+        if (run != drawnRunning) {
+            drawnRunning = run
+            fun color(id: Int) = ColorStateList.valueOf(getColor(id))
+            ui.toggle.setText(if (run) R.string.stop else R.string.start); ui.toggle.setIconResource(if (run) R.drawable.ic_stop else R.drawable.ic_play)
+            ui.toggle.backgroundTintList = color(if (run) R.color.error_container else R.color.primary)
+            color(if (run) R.color.on_error_container else R.color.on_primary).let { ui.toggle.setTextColor(it); ui.toggle.iconTint = it }
+        }
+        ui.status.show(HudService.status)
+        ui.dot.setColorFilter(getColor(if (!run) R.color.state_idle else if (HudService.linked) R.color.state_ok else R.color.state_busy))
+        ui.stats.show(HudService.stats.replace(", ", " · ")); ui.stats.isVisible = HudService.stats.isNotEmpty()
+        HudService.preview.let { if (it !== shown) { shown = it; ui.image.setImageBitmap(it) } }
+
+        ui.source.pick(if (vd) R.id.sourceVirtual else R.id.sourceAa); ui.source.children.forEach { it.isEnabled = !run }
+        ui.mode.pick(if (HudService.arrowMode(this)) R.id.modeArrow else R.id.modeMap); ui.modeBox.isVisible = !vd
+        ui.finder.isVisible = on
+        val todo = listOfNotNull(if (vd && !paired) R.string.wifi_title else null, if (!battery) R.string.battery_title else null)
+        ui.setup.isVisible = todo.isNotEmpty(); ui.setupNote.show(todo.joinToString("\n") { getString(it) })
+
+        val s = sheet ?: return
+        s.interval.pick(INTERVAL_IDS.firstOrNull { it.second == HudService.interval(this) }?.first ?: R.id.i1000); s.intervalBox.isVisible = !vd
+        s.frame.pick(if (HudService.fullFrame(this)) R.id.frameFull else R.id.frameFit); s.frameBox.isVisible = vd
+        s.wifi.root.isVisible = vd; s.auto.root.isVisible = !vd
+        s.wifi.done(paired); s.battery.done(battery); s.battery.root.isEnabled = !battery
+    }
+
+    private fun ItemSetupBinding.done(yes: Boolean) {
+        if (end.tag == yes) return
+        end.tag = yes; end.setImageResource(if (yes) R.drawable.ic_check else R.drawable.ic_chevron)
+        end.imageTintList = ColorStateList.valueOf(getColor(if (yes) R.color.state_ok else R.color.on_surface_variant))
+        end.contentDescription = if (yes) getString(R.string.done) else null
     }
 
     override fun onResume() { super.onResume(); tick.run() }
     override fun onPause() { super.onPause(); h.removeCallbacks(tick) }
+
+    private companion object {
+        val INTERVAL_IDS = listOf(R.id.i500, R.id.i1000, R.id.i2000, R.id.i5000).zip(HudService.INTERVALS.toList())
+    }
 }

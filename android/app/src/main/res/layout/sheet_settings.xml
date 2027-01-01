@@ -1,0 +1,42 @@
+<androidx.core.widget.NestedScrollView xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent" android:layout_height="wrap_content">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:paddingBottom="16dp">
+        <com.google.android.material.bottomsheet.BottomSheetDragHandleView android:layout_width="match_parent" android:layout_height="wrap_content" />
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:paddingHorizontal="24dp">
+            <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/display" android:textAppearance="?attr/textAppearanceTitleLarge" />
+            <LinearLayout android:id="@+id/intervalBox" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="16dp" android:orientation="vertical">
+                <TextView style="@style/Section" android:text="@string/interval" />
+                <com.google.android.material.button.MaterialButtonToggleGroup android:id="@+id/interval" android:layout_width="match_parent" android:layout_height="wrap_content"
+                    app:singleSelection="true" app:selectionRequired="true">
+                    <Button android:id="@+id/i500" style="@style/Segment" android:text="0,5" />
+                    <Button android:id="@+id/i1000" style="@style/Segment" android:text="1" />
+                    <Button android:id="@+id/i2000" style="@style/Segment" android:text="2" />
+                    <Button android:id="@+id/i5000" style="@style/Segment" android:text="5" />
+                </com.google.android.material.button.MaterialButtonToggleGroup>
+            </LinearLayout>
+            <LinearLayout android:id="@+id/frameBox" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="16dp" android:orientation="vertical">
+                <TextView style="@style/Section" android:text="@string/frame" />
+                <com.google.android.material.button.MaterialButtonToggleGroup android:id="@+id/frame" android:layout_width="match_parent" android:layout_height="wrap_content"
+                    app:singleSelection="true" app:selectionRequired="true">
+                    <Button android:id="@+id/frameFit" style="@style/Segment" android:text="@string/frame_fit" />
+                    <Button android:id="@+id/frameFull" style="@style/Segment" android:text="@string/frame_full" />
+                </com.google.android.material.button.MaterialButtonToggleGroup>
+            </LinearLayout>
+            <LinearLayout android:id="@+id/qualityBox" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="16dp" android:orientation="vertical">
+                <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content">
+                    <TextView style="@style/Section" android:layout_width="0dp" android:layout_marginBottom="0dp" android:layout_weight="1" android:text="@string/quality" />
+                    <TextView android:id="@+id/qualityValue" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textAppearance="?attr/textAppearanceLabelLarge" android:textColor="?attr/colorPrimary" />
+                </LinearLayout>
+                <com.google.android.material.slider.Slider android:id="@+id/quality" android:layout_width="match_parent" android:layout_height="wrap_content" android:contentDescription="@string/quality"
+                    android:stepSize="1" android:valueFrom="30" android:valueTo="95" app:labelBehavior="gone" app:tickVisible="false" />
+                <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/quality_hint" android:textAppearance="?attr/textAppearanceBodySmall" android:textColor="?attr/colorOnSurfaceVariant" />
+            </LinearLayout>
+        </LinearLayout>
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="24dp" android:layout_marginBottom="4dp" android:paddingHorizontal="24dp"
+            android:text="@string/setup_once" android:textAppearance="?attr/textAppearanceTitleLarge" />
+        <include android:id="@+id/bluetooth" layout="@layout/item_setup" />
+        <include android:id="@+id/wifi" layout="@layout/item_setup" />
+        <include android:id="@+id/auto" layout="@layout/item_setup" />
+        <include android:id="@+id/battery" layout="@layout/item_setup" />
+    </LinearLayout>
+</androidx.core.widget.NestedScrollView>

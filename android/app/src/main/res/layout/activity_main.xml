@@ -1,0 +1,71 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/root" android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical">
+    <com.google.android.material.appbar.MaterialToolbar android:id="@+id/bar" android:layout_width="match_parent" android:layout_height="?attr/actionBarSize"
+        app:menu="@menu/main" app:title="@string/app_name" />
+    <ScrollView android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:fillViewport="true">
+        <!-- Nhận tiêu điểm để bàn phím không tự bật khi mở app. -->
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:focusableInTouchMode="true" android:defaultFocusHighlightEnabled="false" android:orientation="vertical"
+            android:paddingHorizontal="20dp" android:paddingTop="8dp" android:paddingBottom="16dp">
+            <FrameLayout android:layout_width="240dp" android:layout_height="240dp" android:layout_gravity="center_horizontal" android:background="@drawable/preview_bg" android:foreground="@drawable/ring">
+                <ImageView android:layout_width="56dp" android:layout_height="56dp" android:layout_gravity="center" android:alpha="0.35"
+                    android:importantForAccessibility="no" android:src="@drawable/ic_nav" />
+                <!-- Không đặt padding: tọa độ chạm tính theo cả khung ảnh. -->
+                <com.google.android.material.imageview.ShapeableImageView android:id="@+id/image" android:layout_width="match_parent" android:layout_height="match_parent"
+                    android:contentDescription="@string/preview" app:shapeAppearanceOverlay="@style/Circle" />
+            </FrameLayout>
+            <LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_gravity="center_horizontal" android:layout_marginTop="16dp" android:gravity="center_vertical">
+                <ImageView android:id="@+id/dot" android:layout_width="10dp" android:layout_height="10dp" android:layout_marginEnd="8dp"
+                    android:importantForAccessibility="no" android:src="@drawable/dot" />
+                <TextView android:id="@+id/status" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textAppearance="?attr/textAppearanceTitleMedium" />
+            </LinearLayout>
+            <TextView android:id="@+id/stats" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:gravity="center"
+                android:textAppearance="?attr/textAppearanceBodyMedium" android:textColor="?attr/colorOnSurfaceVariant" android:visibility="gone" />
+            <com.google.android.material.card.MaterialCardView android:id="@+id/setup" style="@style/Widget.Material3.CardView.Filled" android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:layout_marginTop="16dp" android:visibility="gone" app:cardBackgroundColor="?attr/colorSurfaceContainerHigh">
+                <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical" android:padding="16dp">
+                    <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical">
+                        <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/setup_title" android:textAppearance="?attr/textAppearanceTitleSmall" />
+                        <TextView android:id="@+id/setupNote" android:layout_width="match_parent" android:layout_height="wrap_content" android:textAppearance="?attr/textAppearanceBodyMedium" android:textColor="?attr/colorOnSurfaceVariant" />
+                    </LinearLayout>
+                    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="16dp" android:text="@string/setup_open"
+                        android:textAppearance="?attr/textAppearanceLabelLarge" android:textColor="?attr/colorPrimary" />
+                </LinearLayout>
+            </com.google.android.material.card.MaterialCardView>
+            <LinearLayout android:id="@+id/finder" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="16dp" android:orientation="vertical">
+                <com.google.android.material.textfield.TextInputLayout android:id="@+id/queryBox" android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:hint="@string/search_hint" app:startIconDrawable="@drawable/ic_search" app:endIconMode="clear_text" app:helperTextTextColor="?attr/colorTertiary">
+                    <!-- Không lưu chữ khi xoay máy, nếu không chữ cũ lại được gửi sang Google Maps. -->
+                    <com.google.android.material.textfield.TextInputEditText android:id="@+id/query" android:layout_width="match_parent" android:layout_height="wrap_content"
+                        android:imeOptions="actionSearch|flagNoExtractUi" android:inputType="text" android:maxLines="1" android:saveEnabled="false" android:selectAllOnFocus="true" />
+                </com.google.android.material.textfield.TextInputLayout>
+                <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:baselineAligned="false">
+                    <Button android:id="@+id/go" style="@style/Quick" android:text="@string/search_go" app:icon="@drawable/ic_search" />
+                    <Button android:id="@+id/goBike" style="@style/Quick" android:layout_weight="1.3" android:layout_marginStart="8dp" android:text="@string/search_bike" app:icon="@drawable/ic_motorbike" />
+                    <Button android:id="@+id/goCar" style="@style/Quick" android:layout_marginStart="8dp" android:text="@string/search_car" app:icon="@drawable/ic_car" />
+                </LinearLayout>
+                <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:baselineAligned="false">
+                    <Button android:id="@+id/maps" style="@style/Quick" android:text="@string/maps_back" android:contentDescription="@string/maps_back_desc" app:icon="@drawable/ic_nav" />
+                    <Button android:id="@+id/dark" style="@style/Quick" android:layout_marginStart="8dp" android:text="@string/darken" android:contentDescription="@string/darken_desc" app:icon="@drawable/ic_dark" />
+                </LinearLayout>
+            </LinearLayout>
+            <LinearLayout android:id="@+id/sourceBox" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="24dp" android:orientation="vertical">
+                <TextView style="@style/Section" android:text="@string/source" />
+                <com.google.android.material.button.MaterialButtonToggleGroup android:id="@+id/source" android:layout_width="match_parent" android:layout_height="wrap_content"
+                    app:singleSelection="true" app:selectionRequired="true">
+                    <Button android:id="@+id/sourceAa" style="@style/Segment" android:text="@string/source_aa" />
+                    <Button android:id="@+id/sourceVirtual" style="@style/Segment" android:text="@string/source_virtual" />
+                </com.google.android.material.button.MaterialButtonToggleGroup>
+            </LinearLayout>
+            <LinearLayout android:id="@+id/modeBox" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="16dp" android:orientation="vertical">
+                <TextView style="@style/Section" android:text="@string/mode" />
+                <com.google.android.material.button.MaterialButtonToggleGroup android:id="@+id/mode" android:layout_width="match_parent" android:layout_height="wrap_content"
+                    app:singleSelection="true" app:selectionRequired="true">
+                    <Button android:id="@+id/modeMap" style="@style/Segment" android:text="@string/mode_map" />
+                    <Button android:id="@+id/modeArrow" style="@style/Segment" android:text="@string/mode_arrow" />
+                </com.google.android.material.button.MaterialButtonToggleGroup>
+            </LinearLayout>
+        </LinearLayout>
+    </ScrollView>
+    <com.google.android.material.button.MaterialButton android:id="@+id/toggle" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginHorizontal="20dp" android:layout_marginVertical="8dp"
+        android:minHeight="56dp" android:text="@string/start" android:textAppearance="?attr/textAppearanceTitleMedium" app:icon="@drawable/ic_play" app:iconGravity="textStart" />
+</LinearLayout>

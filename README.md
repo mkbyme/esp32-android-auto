@@ -51,19 +51,19 @@ Google Maps chạy trên một màn hình ảo riêng, nên điện thoại vẫ
 
 Cách dùng:
 
-1. Lần đầu: nối Wi-Fi, bật **Gỡ lỗi qua Wi-Fi** trong Tùy chọn nhà phát triển. Trong ESP HUD, chạm **Nguồn hình** để chuyển sang màn hình ảo, rồi **Ghép nối gỡ lỗi Wi-Fi**. Mở *Ghép nối thiết bị bằng mã* trong Cài đặt, kéo thông báo của ESP HUD xuống và nhập mã ngay tại đó (rời màn hình Cài đặt là mã hết hiệu lực).
+1. Lần đầu: nối Wi-Fi, bật **Gỡ lỗi qua Wi-Fi** trong Tùy chọn nhà phát triển. Trong ESP HUD, ở mục **Nguồn hình** chọn **Màn hình ảo**, rồi mở cài đặt (nút bánh răng) và chạm **Ghép nối gỡ lỗi Wi-Fi**. Mở *Ghép nối thiết bị bằng mã* trong Cài đặt, kéo thông báo của ESP HUD xuống và nhập mã ngay tại đó (rời màn hình Cài đặt là mã hết hiệu lực).
 2. Sau mỗi lần khởi động máy: nối Wi-Fi, bật Gỡ lỗi qua Wi-Fi, bấm **Bắt đầu**. Khi bản đồ đã hiện thì không cần Wi-Fi nữa.
-3. Gõ điểm đến vào ô **Gõ địa điểm ở đây**; Google Maps hiện gợi ý ngay khi gõ. Sau đó chạm vào gợi ý hiện trên ảnh xem trước, hoặc bấm *Đi xe máy* / *Đi ô tô* để dẫn đường ngay. Chạm lên ảnh xem trước để điều khiển Google Maps; riêng ô tìm kiếm của Google Maps trên ảnh thì không gõ được vì bàn phím không hiện cho màn hình ảo.
+3. Gõ điểm đến vào ô **Tìm địa điểm**; Google Maps hiện gợi ý ngay khi gõ. Sau đó chạm vào gợi ý hiện trên ảnh xem trước, hoặc bấm *Xe máy* / *Ô tô* để dẫn đường ngay. Chạm lên ảnh xem trước để điều khiển Google Maps; riêng ô tìm kiếm của Google Maps trên ảnh thì không gõ được vì bàn phím không hiện cho màn hình ảo.
 4. Giảm sáng điện thoại theo một trong hai cách, bản đồ vẫn chạy:
-   - **Làm tối màn hình** (trong app hoặc trong thông báo): phủ đen và chặn chạm, không khóa máy. Chạm đúp để sáng lại.
+   - **Làm tối** (trong app) hoặc **Làm tối màn hình** (trong thông báo): phủ đen và chặn chạm, không khóa máy. Chạm đúp để sáng lại.
    - Nút nguồn (Android 15 trở lên): khóa máy và tắt tấm nền, hợp khi bỏ túi. Bấm lần nữa để sáng lại.
 
-Nút **Khung** chọn giữa *Vừa* (thấy đủ bảng chỉ dẫn) và *Tràn* (bản đồ lớn hơn, góc bị màn tròn cắt).
+**Khung bản đồ** trong cài đặt chọn giữa *Vừa màn tròn* (thấy đủ bảng chỉ dẫn) và *Tràn màn tròn* (bản đồ lớn hơn, góc bị màn tròn cắt).
 
 Lưu ý:
 
 - Android Auto phải đang ngắt. Khi nó nối, Google Maps chỉ hiện danh sách bước rẽ thay cho bản đồ.
-- Mở Google Maps từ màn hình chính sẽ kéo nó khỏi màn hình ảo. Chạm **Đưa Google Maps lên màn tròn** để đưa về.
+- Mở Google Maps từ màn hình chính sẽ kéo nó khỏi màn hình ảo. Chạm **Đưa Maps lên** để đưa về.
 - ESP HUD giữ một khóa adb trong thư mục riêng của app, tức là có quyền khá mạnh trên điện thoại. Thu hồi ở *Thu hồi quyền truy cập vào công cụ gỡ lỗi adb*.
 - Cách này dùng API ẩn của Android nên có thể hỏng sau khi cập nhật hệ thống.
 
@@ -133,12 +133,12 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 
 1. Cài đặt Bluetooth: ghép nối với **ESP HUD**.
 2. Cài đặt Android Auto: chạm **Version** 10 lần để mở cài đặt nhà phát triển.
-3. Mở app ESP HUD, cho phép quyền **Thiết bị ở gần** và **Vị trí** (chính xác, để đo tốc độ), rồi chọn **Cho phép chạy nền không giới hạn pin**.
+3. Mở app ESP HUD, cho phép quyền **Thiết bị ở gần** và **Vị trí** (chính xác, để đo tốc độ), rồi mở cài đặt (nút bánh răng) và chọn **Chạy nền không giới hạn pin**.
 
 ## Mỗi lần đi
 
 1. Android Auto → ⋮ → **Start head unit server** (nếu chưa chạy).
-2. App ESP HUD → **Bắt đầu**, chọn chế độ bằng nút **Chế độ**.
+2. App ESP HUD → **Bắt đầu**, chọn *Bản đồ* hoặc *Mũi tên lớn* ở mục **Chế độ**.
 3. Bật dẫn đường trong Google Maps, rồi tắt màn hình điện thoại.
 
 Đặt chế độ trước khi chạy xe, không thao tác điện thoại khi đang lái.
