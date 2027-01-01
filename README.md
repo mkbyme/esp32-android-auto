@@ -87,7 +87,7 @@ Màn khác hoặc chân khác: xem [Chọn cỡ màn hình](#chọn-cỡ-màn-h�
 
 Cần làm cả hai bước: firmware đúng với màn, và app chọn đúng cỡ.
 
-**1. Firmware.** Bản build sẵn chỉ dành cho GC9A01 240x240. Màn khác thì tự build với env tương ứng trong [platformio.ini](firmware/platformio.ini):
+**1. Firmware.** Mỗi màn dưới đây có file build sẵn `esp-hud-firmware-<env>-vX.Y.Z.bin` ở trang [Releases](https://github.com/mkbyme/esp32-android-auto/releases) (từ v1.5.1; cách nạp ở [Dùng bản build sẵn](#dùng-bản-build-sẵn)). Riêng env `esp32` có tên file là `gc9a01-240x240`.
 
 | Màn | Env |
 |---|---|
@@ -103,6 +103,8 @@ Cần làm cả hai bước: firmware đúng với màn, và app chọn đúng c
 | 3.5" 320x480, ILI9488 | `ili9488-320x480` |
 | Board TTGO / LilyGO T-Display (ESP32 đời đầu) | `ttgo-t-display` |
 | Board "Cheap Yellow Display" ESP32-2432S028, bản ILI9341 | `cyd-2432s028` |
+
+Muốn đổi chân hoặc chỉnh màu thì tự build với env tương ứng trong [platformio.ini](firmware/platformio.ini):
 
 ```
 .venv/bin/pio run -d firmware -e st7789-240x320 -t upload --upload-port /dev/ttyUSB1
@@ -125,11 +127,11 @@ Lưu ý:
 Tải file ở trang [Releases](https://github.com/mkbyme/esp32-android-auto/releases), rồi làm tiếp từ [bước 3](#3-điện-thoại-một-lần):
 
 - `esp-hud-vX.Y.Z.apk`: cài lên điện thoại. Bản tự build (debug) có mã ứng dụng riêng nên cài song song được; chỉ chạy một bản mỗi lúc.
-- `esp-hud-firmware-vX.Y.Z.bin`: nạp vào ESP32 từ địa chỉ 0. Nạp cách này xóa thông tin ghép nối trên ESP32, nên có thể phải ghép nối lại.
+- `esp-hud-firmware-<màn>-vX.Y.Z.bin`: chọn file đúng với [màn đang dùng](#chọn-cỡ-màn-hình), màn tròn mặc định là `gc9a01-240x240`. Nạp vào ESP32 từ địa chỉ 0. Nạp cách này xóa thông tin ghép nối trên ESP32, nên có thể phải ghép nối lại.
 
 ```
 pip install esptool
-esptool --port /dev/ttyUSB1 --baud 921600 write-flash 0 esp-hud-firmware-vX.Y.Z.bin
+esptool --port /dev/ttyUSB1 --baud 921600 write-flash 0 esp-hud-firmware-gc9a01-240x240-vX.Y.Z.bin
 ```
 
 ### Tự build

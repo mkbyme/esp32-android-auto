@@ -43,7 +43,31 @@ jobs:
           path: dist/
           if-no-files-found: error
 
+  # Test, rồi lấy danh sách màn từ platformio.ini: thêm env ở đó là tự có bản build.
+  screens:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      envs: ${{ steps.list.outputs.envs }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Test bộ đọc gói tin và cỡ ảnh
+        run: |
+          for t in packet jpeg_size; do g++ -std=c++17 -fsanitize=address,undefined -Ifirmware/src "firmware/test/test_$t.cpp" -o /tmp/t && /tmp/t; done
+      - name: Liệt kê màn
+        id: list
+        run: |
+          envs=$(sed -n 's/^\[env:\(.*\)\]$/\1/p' firmware/platformio.ini | jq -Rnc '[inputs]')
+          echo "$envs"
+          [ "$envs" != "[]" ]
+          echo "envs=$envs" >> "$GITHUB_OUTPUT"
+
   firmware:
+    needs: screens
+    name: firmware (${{ matrix.env }})
+    strategy:
+      matrix:
+        env: ${{ fromJSON(needs.screens.outputs.envs) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -56,21 +80,23 @@ jobs:
           path: ~/.platformio
           key: pio-${{ hashFiles('firmware/platformio.ini') }}
       - run: pip install platformio==6.2.0 esptool==5.7.0
-      - name: Test bộ đọc gói tin và cỡ ảnh
-        run: |
-          for t in packet jpeg_size; do g++ -std=c++17 -fsanitize=address,undefined -Ifirmware/src "firmware/test/test_$t.cpp" -o /tmp/t && /tmp/t; done
-      - run: pio run -d firmware
+      - run: pio run -d firmware -e "$SCREEN"
+        env:
+          SCREEN: ${{ matrix.env }}
       - name: Gộp thành một file nạp từ địa chỉ 0
+        env:
+          SCREEN: ${{ matrix.env }}
         run: |
           mkdir dist
-          B=firmware/.pio/build/esp32
-          esptool --chip esp32 merge-bin -o "dist/esp-hud-firmware-${GITHUB_REF_NAME//\//-}.bin" \
-            0x1000 $B/bootloader.bin 0x8000 $B/partitions.bin \
+          B="firmware/.pio/build/$SCREEN"
+          if [ "$SCREEN" = esp32 ]; then SCREEN=gc9a01-240x240; fi # env mặc định, đặt tên theo màn cho dễ chọn
+          esptool --chip esp32 merge-bin -o "dist/esp-hud-firmware-$SCREEN-${GITHUB_REF_NAME//\//-}.bin" \
+            0x1000 "$B/bootloader.bin" 0x8000 "$B/partitions.bin" \
             0xe000 ~/.platformio/packages/framework-arduinoespressif32/tools/partitions/boot_app0.bin \
-            0x10000 $B/firmware.bin
+            0x10000 "$B/firmware.bin"
       - uses: actions/upload-artifact@v7
         with:
-          name: firmware
+          name: firmware-${{ matrix.env }}
           path: dist/
           if-no-files-found: error
 
