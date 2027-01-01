@@ -114,7 +114,7 @@ class MainActivity : AppCompatActivity() {
         refresh(); dialog?.show()
     }
 
-    private fun label(p: Pair<ScreenSize, String>) = "${p.first.width} x ${p.first.height} (${p.second})"
+    private fun label(z: ScreenSize, note: String) = "${z.width} x ${z.height} ($note)"
 
     /** Chọn cỡ màn ESP32: cỡ có sẵn kèm hướng, hoặc tự nhập. Chỉ lưu khi hợp lệ. */
     private fun setupScreen(s: SheetSettingsBinding) {
@@ -129,22 +129,28 @@ class MainActivity : AppCompatActivity() {
             s.heightBox.error = if (h !in ScreenSize.SIDE) range else if (round && w != h) getString(R.string.screen_unequal) else null
             if (s.widthBox.error == null && s.heightBox.error == null) HudService.setScreenSize(this, ScreenSize(w, h, round))
         }
-        val names = presets.map(::label) + getString(R.string.screen_custom)
+        val names = presets.map { label(it.first, it.second) } + getString(R.string.screen_custom)
         custom = find(now) == null
         fields(now)
         s.screen.setSimpleItems(names.toTypedArray())
-        s.screen.setText(find(now)?.let(::label) ?: names.last(), false)
+        /** Tên cỡ theo hướng đang chọn, ví dụ 320 x 240 khi xoay ngang. */
+        fun showName() { val z = HudService.screenSize(this); s.screen.setText((if (custom) null else find(z))?.let { label(z, it.second) } ?: names.last(), false) }
+        showName()
         s.screen.setOnItemClickListener { _, _, i, _ ->
             custom = i == presets.size
             if (custom) { fields(HudService.screenSize(this)); saveCustom() } else if (!HudService.running) {
                 val z = presets[i].first; val old = HudService.screenSize(this)
                 HudService.setScreenSize(this, if (old.width > old.height) z.turned else z) // giữ hướng đang chọn
             }
+            showName()
             refresh()
         }
         s.turn.onPick { id ->
             val z = HudService.screenSize(this)
-            if (!HudService.running && (z.width > z.height) != (id == R.id.turnLandscape)) HudService.setScreenSize(this, z.turned)
+            if (!HudService.running && (z.width > z.height) != (id == R.id.turnLandscape)) {
+                HudService.setScreenSize(this, z.turned)
+                if (custom) fields(z.turned) else showName()
+            }
         }
         s.width.doAfterTextChanged { saveCustom() }; s.height.doAfterTextChanged { saveCustom() }; s.shape.onPick { saveCustom() }
     }
@@ -278,7 +284,7 @@ class MainActivity : AppCompatActivity() {
         val s = sheet ?: return
         s.interval.pick(INTERVAL_IDS.firstOrNull { it.second == HudService.interval(this) }?.first ?: R.id.i1000); s.intervalBox.isVisible = !vd
         s.frame.pick(if (HudService.fullFrame(this)) R.id.frameFull else R.id.frameFit); s.frameBox.isVisible = vd && size.round
-        s.turn.pick(if (size.width > size.height) R.id.turnLandscape else R.id.turnPortrait); s.turn.isVisible = !custom && !size.square; s.customBox.isVisible = custom
+        s.turn.pick(if (size.width > size.height) R.id.turnLandscape else R.id.turnPortrait); s.turn.isVisible = !size.square; s.customBox.isVisible = custom
         s.screenBox.helperText = if (run) getString(R.string.screen_locked) else null
         for (v in listOf(s.screenBox, s.screen, s.widthBox, s.heightBox) + s.turn.children + s.shape.children) v.isEnabled = !run
         s.wifi.root.isVisible = vd; s.usb.root.isVisible = vd; s.auto.root.isVisible = !vd
