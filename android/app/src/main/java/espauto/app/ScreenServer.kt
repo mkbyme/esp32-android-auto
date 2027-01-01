@@ -14,6 +14,9 @@ object ScreenServer {
     private val lock = Object()
     private var remote: IVirtualScreen? = null
 
+    /** Tiến trình đang sống, dùng được không cần Wi-Fi. */
+    val ready get() = synchronized(lock) { remote }?.asBinder()?.pingBinder() == true
+
     fun port(c: Context) = 20000 + (c.packageName.hashCode() and 0x3fff)
 
     /** Binder của tiến trình màn hình ảo; null nếu nó chưa chạy. */

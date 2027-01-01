@@ -32,7 +32,7 @@ import kotlin.system.exitProcess
 
 /**
  * Màn hình ảo cho Google Maps. [AdbShell] chạy lớp này trong tiến trình riêng với quyền shell, nên dùng được API ẩn.
- * Tiến trình sống tới khi tắt máy hoặc app được cập nhật, không cần Wi-Fi nữa.
+ * Tiến trình sống tới khi tắt máy hoặc app được cập nhật; không cần Wi-Fi nữa nếu Gỡ lỗi USB đang bật.
  * Cờ màn hình ảo và cách tắt tấm nền tham khảo scrcpy (Genymobile, Apache-2.0).
  *
  * Màn hình ảo ngủ theo điện thoại. Vì vậy khi người dùng bấm nút nguồn, service đánh thức máy lại rồi chỉ tắt tấm nền:

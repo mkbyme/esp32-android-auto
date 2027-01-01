@@ -44,15 +44,15 @@ Google Maps chạy trên một màn hình ảo riêng, nên điện thoại vẫ
 
 | | Android Auto | Màn hình ảo |
 |---|---|---|
-| Cần bật trước | Headunit Server | Gỡ lỗi qua Wi-Fi, một lần sau mỗi lần khởi động máy hoặc cập nhật app |
+| Cần bật trước | Headunit Server | Gỡ lỗi USB (để nguyên); máy có Wi-Fi một lần sau mỗi lần khởi động máy hoặc cập nhật app |
 | Bản đồ cho tuyến xe máy | Không | Có |
 | Mũi tên lớn, tốc độ GPS | Có | Không, chỉ có hình của Google Maps |
 | Tắt màn hình điện thoại | Được, máy ngủ bình thường | Phủ đen, hoặc tắt tấm nền bằng nút nguồn (Android 15); máy không ngủ nên tốn pin hơn |
 
 Cách dùng:
 
-1. Lần đầu: nối Wi-Fi, bật **Gỡ lỗi qua Wi-Fi** trong Tùy chọn nhà phát triển. Trong ESP HUD, ở mục **Nguồn hình** chọn **Màn hình ảo**, rồi mở cài đặt (nút bánh răng) và chạm **Ghép nối gỡ lỗi Wi-Fi**. Mở *Ghép nối thiết bị bằng mã* trong Cài đặt, kéo thông báo của ESP HUD xuống và nhập mã ngay tại đó (rời màn hình Cài đặt là mã hết hiệu lực).
-2. Sau mỗi lần khởi động máy: nối Wi-Fi, bật Gỡ lỗi qua Wi-Fi, bấm **Bắt đầu**. Khi bản đồ đã hiện thì không cần Wi-Fi nữa.
+1. Lần đầu: nối Wi-Fi, bật **Gỡ lỗi USB** và **Gỡ lỗi qua Wi-Fi** trong Tùy chọn nhà phát triển. Khi Android hỏi về mạng Wi-Fi, chọn *Luôn cho phép trên mạng này*. Trong ESP HUD, ở mục **Nguồn hình** chọn **Màn hình ảo**, rồi mở cài đặt (nút bánh răng) và chạm **Ghép nối gỡ lỗi Wi-Fi**. Mở *Ghép nối thiết bị bằng mã* trong Cài đặt, kéo thông báo của ESP HUD xuống và nhập mã ngay tại đó (rời màn hình Cài đặt là mã hết hiệu lực).
+2. Sau mỗi lần khởi động máy: chỉ cần máy nối Wi-Fi ở nhà, app tự bật Gỡ lỗi qua Wi-Fi, khởi động màn hình ảo rồi tắt đi. Khi app báo **Sẵn sàng, dùng được không cần Wi-Fi** là có thể ra xe và bấm **Bắt đầu**. Wi-Fi không cần có internet. Nếu app không tự bật được thì nối Wi-Fi, bật Gỡ lỗi qua Wi-Fi rồi mở app.
 3. Gõ điểm đến vào ô **Tìm địa điểm**; Google Maps hiện gợi ý ngay khi gõ. Sau đó chạm vào gợi ý hiện trên ảnh xem trước, hoặc bấm *Xe máy* / *Ô tô* để dẫn đường ngay. Chạm lên ảnh xem trước để điều khiển Google Maps; riêng ô tìm kiếm của Google Maps trên ảnh thì không gõ được vì bàn phím không hiện cho màn hình ảo.
 4. Giảm sáng điện thoại theo một trong hai cách, bản đồ vẫn chạy:
    - **Làm tối** (trong app) hoặc **Làm tối màn hình** (trong thông báo): phủ đen và chặn chạm, không khóa máy. Chạm đúp để sáng lại.
@@ -64,6 +64,9 @@ Lưu ý:
 
 - Android Auto phải đang ngắt. Khi nó nối, Google Maps chỉ hiện danh sách bước rẽ thay cho bản đồ.
 - Mở Google Maps từ màn hình chính sẽ kéo nó khỏi màn hình ảo. Chạm **Đưa Maps lên** để đưa về.
+- Phải để **Gỡ lỗi USB** bật. Nếu tắt, Android dừng luôn tiến trình màn hình ảo khi mất Wi-Fi.
+- Khởi động lại máy ở nơi không có Wi-Fi thì chưa dùng được màn hình ảo; nối tạm vào điểm phát của máy khác, hoặc dùng nguồn Android Auto.
+- App tự cấp cho mình quyền `WRITE_SECURE_SETTINGS` qua kết nối adb, chỉ để bật và tắt Gỡ lỗi qua Wi-Fi.
 - ESP HUD giữ một khóa adb trong thư mục riêng của app, tức là có quyền khá mạnh trên điện thoại. Thu hồi ở *Thu hồi quyền truy cập vào công cụ gỡ lỗi adb*.
 - Cách này dùng API ẩn của Android nên có thể hỏng sau khi cập nhật hệ thống.
 
@@ -153,7 +156,7 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 | Đồng hồ hiện "--:--" | ESP32 vừa cấp nguồn, chưa nhận giờ từ điện thoại; nối app một lần là có |
 | "Mất kết nối" trên màn tròn | App đã dừng hoặc ngoài tầm Bluetooth; app tự nối lại nếu đang chạy |
 | Hết chạy sau khi cập nhật Android Auto | Google có thể đã đổi giao thức. Nên tắt tự cập nhật Android Auto khi đang chạy ổn |
-| "Hãy nối Wi-Fi và bật Gỡ lỗi qua Wi-Fi" | Tiến trình màn hình ảo chưa chạy, thường do vừa khởi động lại máy hoặc cập nhật app |
+| "Hãy nối Wi-Fi một lần" hoặc "Hãy nối Wi-Fi và bật Gỡ lỗi qua Wi-Fi" | Tiến trình màn hình ảo chưa chạy, thường do vừa khởi động lại máy hoặc cập nhật app |
 | Màn tròn hiện danh sách bước rẽ thay cho bản đồ | Android Auto đang nối; ngắt nó hoặc Stop head unit server |
 
 Không dò cổng 5277 bằng công cụ khác: kết nối mà không bắt tay có thể làm Headunit Server kẹt tới khi tắt bật lại.

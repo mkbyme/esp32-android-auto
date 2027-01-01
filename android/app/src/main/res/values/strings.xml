@@ -37,4 +37,10 @@
     <string name="aa_note">Bật Headunit Server trong menu ⋮</string>
     <string name="battery_title">Chạy nền không giới hạn pin</string>
     <string name="battery_note">Để không bị ngắt khi tắt màn hình</string>
+    <string name="ready">Sẵn sàng, dùng được không cần Wi-Fi</string>
+    <string name="preparing">Đang chuẩn bị, giữ Wi-Fi một lát</string>
+    <string name="not_ready">Chưa sẵn sàng: %s</string>
+    <string name="ready_wifi_only">Đang chạy, nhưng sẽ dừng khi mất Wi-Fi. Hãy bật Gỡ lỗi USB</string>
+    <string name="usb_title">Bật Gỡ lỗi USB</string>
+    <string name="usb_note">Giữ màn hình ảo chạy khi mất Wi-Fi, không cần cắm cáp</string>
 </resources>

@@ -55,6 +55,8 @@
                     <Button android:id="@+id/sourceAa" style="@style/Segment" android:text="@string/source_aa" />
                     <Button android:id="@+id/sourceVirtual" style="@style/Segment" android:text="@string/source_virtual" />
                 </com.google.android.material.button.MaterialButtonToggleGroup>
+                <TextView android:id="@+id/ready" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp"
+                    android:textAppearance="?attr/textAppearanceBodyMedium" android:visibility="gone" />
             </LinearLayout>
             <LinearLayout android:id="@+id/modeBox" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="16dp" android:orientation="vertical">
                 <TextView style="@style/Section" android:text="@string/mode" />

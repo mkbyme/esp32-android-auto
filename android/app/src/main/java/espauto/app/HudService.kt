@@ -243,13 +243,12 @@ class HudService : Service() {
 
     private fun screenLoop() {
         while (alive) {
-            if (link == null) { pause(500); continue }
-            val remote = ScreenServer.get(this) ?: run {
-                sourceStatus = "Đang khởi động màn hình ảo"; dirty.release()
-                try { AdbShell.startServer(this); ScreenServer.get(this) ?: throw IOException("Tiến trình màn hình ảo không phản hồi") }
+            // Khởi động ngay cả khi chưa nối ESP32: lúc nối được thì có thể đã ra khỏi vùng Wi-Fi.
+            if (!ScreenServer.ready) { sourceStatus = "Đang khởi động màn hình ảo"; dirty.release() }
+            val remote = try { AdbShell.ensureServer(this) }
                 catch (e: Exception) { Log.w(TAG, "không khởi động được màn hình ảo", e); sourceStatus = AdbShell.explain(this, e); null }
-            }
             if (remote == null) { dirty.release(); pause(5000); continue }
+            if (link == null) { pause(500); continue }
             sourceStatus = "Đang mở Google Maps"; dirty.release()
             var s: VirtualDisplaySource? = null
             val v = VirtualDisplaySource(this, remote) { mapReady = s != null && screen === s; dirty.release() }

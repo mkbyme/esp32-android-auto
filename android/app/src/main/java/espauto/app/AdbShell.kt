@@ -1,9 +1,15 @@
 package espauto.app
 
 import android.content.Context
+import android.content.pm.PackageManager
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.net.nsd.NsdManager
 import android.net.nsd.NsdServiceInfo
 import android.os.Build
+import android.os.SystemClock
+import android.provider.Settings
+import android.util.Log
 import espauto.core.SelfSigned
 import io.github.muntashirakon.adb.AbsAdbConnectionManager
 import java.io.ByteArrayInputStream
@@ -74,22 +80,65 @@ object AdbShell {
         prefs(c).edit().putBoolean("adbPaired", true).apply()
     }
 
-    /** Khởi động tiến trình màn hình ảo; nó tách khỏi adb nên sống tiếp khi mất Wi-Fi. */
-    @Synchronized fun startServer(c: Context) {
-        if (!paired(c)) throw NotPaired()
+    private const val WIFI_DEBUG = "adb_wifi_enabled"
+    private const val GRANT = android.Manifest.permission.WRITE_SECURE_SETTINGS
+    private const val RETRY_MS = 10 * 60_000L
+    /** Lỗi của lần khởi động gần nhất, null là không có. */
+    @Volatile var problem: String? = null; private set
+    /** Chính app đã bật Gỡ lỗi qua Wi-Fi nên phải tắt lại; người dùng tự bật thì không đụng tới. */
+    private var turnedOn = false
+    @Volatile private var quietUntil = 0L
+
+    /** App tự bật được Gỡ lỗi qua Wi-Fi. */
+    fun automatic(c: Context) = c.checkSelfPermission(GRANT) == PackageManager.PERMISSION_GRANTED
+    private fun wifiDebug(c: Context) = runCatching { Settings.Global.getInt(c.contentResolver, WIFI_DEBUG, 0) == 1 }.getOrDefault(false)
+    /** Tắt hết gỡ lỗi thì adbd dừng, và Android giết luôn tiến trình màn hình ảo. Gỡ lỗi USB giữ adbd sống khi mất Wi-Fi. */
+    fun usbDebug(c: Context) = Settings.Global.getInt(c.contentResolver, Settings.Global.ADB_ENABLED, 0) == 1
+    private fun setWifiDebug(c: Context, on: Boolean) { Settings.Global.putInt(c.contentResolver, WIFI_DEBUG, if (on) 1 else 0) }
+    @Suppress("DEPRECATION")
+    private fun onWifi(c: Context) = c.getSystemService(ConnectivityManager::class.java).let { m ->
+        m.allNetworks.any { m.getNetworkCapabilities(it)?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true }
+    }
+
+    /** Người dùng vừa bấm Bắt đầu: cho phép tự bật lại Gỡ lỗi qua Wi-Fi ngay. */
+    fun retryNow() { quietUntil = 0 }
+
+    /** Trả về tiến trình màn hình ảo, khởi động nếu chưa chạy. Chỉ cần Wi-Fi khi phải khởi động. */
+    @Synchronized fun ensureServer(c: Context): IVirtualScreen {
+        ScreenServer.get(c)?.let { problem = null; return it }
+        try {
+            if (!paired(c)) throw NotPaired()
+            if (!onWifi(c)) throw IOException("Chưa nối Wi-Fi")
+            // Ở mạng lạ Android hiện hộp thoại hỏi; không thử dồn dập kẻo hộp thoại hiện mãi.
+            if (!wifiDebug(c) && automatic(c) && SystemClock.elapsedRealtime() >= quietUntil) {
+                quietUntil = SystemClock.elapsedRealtime() + RETRY_MS
+                turnedOn = true; setWifiDebug(c, true)
+            }
+            startServer(c)
+            val s = ScreenServer.get(c) ?: throw IOException("Tiến trình màn hình ảo không phản hồi")
+            problem = null; quietUntil = 0
+            return s
+        } catch (e: Exception) { problem = explain(c, e); throw e }
+        finally { if (turnedOn && automatic(c) && wifiDebug(c) && (usbDebug(c) || !ScreenServer.ready)) { turnedOn = false; runCatching { setWifiDebug(c, false) } } }
+    }
+
+    /** Khởi động tiến trình màn hình ảo; nó sống tiếp khi mất Wi-Fi nếu Gỡ lỗi USB đang bật, xem [usbDebug]. */
+    private fun startServer(c: Context) {
         val port = findPort(c, "_adb-tls-connect._tcp", 8); val apk = c.applicationInfo.sourceDir
         Manager(c).use { m ->
             m.setTimeout(10, TimeUnit.SECONDS)
             if (!m.connect("127.0.0.1", port)) throw IOException("Gỡ lỗi qua Wi-Fi từ chối kết nối")
-            val cmd = "CLASSPATH='$apk' setsid nohup app_process / --nice-name=esphud_screen ${VirtualScreenServer::class.java.name} " +
-                "${c.packageName} ${android.os.Process.myUid()} ${ScreenServer.port(c)} '$apk' </dev/null >/dev/null 2>&1 & sleep 1; echo ok"
-            m.openStream("shell:$cmd").use { s -> s.openInputStream().bufferedReader().readLine() }
+            fun run(cmd: String) = m.openStream("shell:$cmd").use { s -> s.openInputStream().bufferedReader().readLine() }
+            if (!automatic(c)) Log.i("ESPHUD", "cấp quyền tự bật gỡ lỗi: " + run("pm grant ${c.packageName} $GRANT 2>&1 && echo ok"))
+            run("CLASSPATH='$apk' setsid nohup app_process / --nice-name=esphud_screen ${VirtualScreenServer::class.java.name} " +
+                "${c.packageName} ${android.os.Process.myUid()} ${ScreenServer.port(c)} '$apk' </dev/null >/dev/null 2>&1 & sleep 1; echo ok")
         }
     }
 
     fun explain(c: Context, e: Exception) = when {
         e is NotPaired -> "Mở app ESP HUD để ghép nối gỡ lỗi Wi-Fi"
         e is io.github.muntashirakon.adb.AdbPairingRequiredException -> { prefs(c).edit().putBoolean("adbPaired", false).apply(); "Mở app ESP HUD để ghép nối lại gỡ lỗi Wi-Fi" }
+        automatic(c) -> "Hãy nối Wi-Fi một lần"
         else -> "Hãy nối Wi-Fi và bật Gỡ lỗi qua Wi-Fi"
     }
 }

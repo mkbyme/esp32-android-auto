@@ -43,6 +43,9 @@ class MainActivity : AppCompatActivity() {
     private var drawnRunning: Boolean? = null
     private val touches = Executors.newSingleThreadExecutor()
     private val typer = Executors.newSingleThreadExecutor()
+    private val checker = Executors.newSingleThreadExecutor()
+    @Volatile private var checking = false
+    @Volatile private var nextCheck = 0L
     private val typing = Any()
     /** Chữ mới nhất trong ô địa điểm. */
     @Volatile private var latest = ""
@@ -64,7 +67,7 @@ class MainActivity : AppCompatActivity() {
         ui.bar.setOnMenuItemClickListener { openSettings(); true }
         ui.setup.setOnClickListener { openSettings() }
         ui.toggle.setOnClickListener { if (HudService.running) HudService.stop(this) else begin() }
-        ui.source.onPick { HudService.setVirtualScreen(this, it == R.id.sourceVirtual) }
+        ui.source.onPick { HudService.setVirtualScreen(this, it == R.id.sourceVirtual); nextCheck = 0 }
         ui.mode.onPick { HudService.setArrowMode(this, it == R.id.modeArrow) }
         ui.maps.setOnClickListener { HudService.screen?.let { s -> thread { s.launchMaps() } } }
         ui.dark.setOnClickListener { startActivity(Intent(this, DarkActivity::class.java)) }
@@ -86,6 +89,7 @@ class MainActivity : AppCompatActivity() {
         fun ItemSetupBinding.fill(i: Int, t: Int, n: Int, f: () -> Unit) { icon.setImageResource(i); title.setText(t); note.setText(n); root.setOnClickListener { f() } }
         s.bluetooth.fill(R.drawable.ic_bluetooth, R.string.bt_title, R.string.bt_note) { startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS)) }
         s.wifi.fill(R.drawable.ic_wifi, R.string.wifi_title, R.string.wifi_note) { pair() }
+        s.usb.fill(R.drawable.ic_usb, R.string.usb_title, R.string.usb_note) { runCatching { startActivity(Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS)) } }
         s.auto.fill(R.drawable.ic_car, R.string.aa_title, R.string.aa_note) { openAndroidAuto() }
         s.battery.fill(R.drawable.ic_battery, R.string.battery_title, R.string.battery_note) { askBattery() }
         s.interval.onPick { id -> HudService.setInterval(this, INTERVAL_IDS.first { it.first == id }.second) }
@@ -115,6 +119,7 @@ class MainActivity : AppCompatActivity() {
     }.filter { checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED }.toTypedArray()
 
     private fun begin() {
+        AdbShell.retryNow()
         val m = missing(); if (m.isNotEmpty()) requestPermissions(m, 1) else HudService.start(this, intent.getBooleanExtra("demo", false))
     }
 
@@ -173,7 +178,7 @@ class MainActivity : AppCompatActivity() {
         return true
     }
 
-    override fun onDestroy() { dialog?.dismiss(); touches.shutdown(); typer.shutdown(); super.onDestroy() }
+    override fun onDestroy() { dialog?.dismiss(); touches.shutdown(); typer.shutdown(); checker.shutdown(); super.onDestroy() }
 
     override fun onRequestPermissionsResult(c: Int, p: Array<out String>, r: IntArray) {
         super.onRequestPermissionsResult(c, p, r)
@@ -194,7 +199,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun refresh() {
         val run = HudService.running; val vd = HudService.virtualScreen(this); val on = vd && HudService.screen != null
-        val battery = getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(packageName); val paired = AdbShell.paired(this)
+        val battery = getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(packageName); val paired = AdbShell.paired(this); val usb = AdbShell.usbDebug(this)
         if (run != drawnRunning) {
             drawnRunning = run
             fun color(id: Int) = ColorStateList.valueOf(getColor(id))
@@ -210,14 +215,27 @@ class MainActivity : AppCompatActivity() {
         ui.source.pick(if (vd) R.id.sourceVirtual else R.id.sourceAa); ui.source.children.forEach { it.isEnabled = !run }
         ui.mode.pick(if (HudService.arrowMode(this)) R.id.modeArrow else R.id.modeMap); ui.modeBox.isVisible = !vd
         ui.finder.isVisible = on
-        val todo = listOfNotNull(if (vd && !paired) R.string.wifi_title else null, if (!battery) R.string.battery_title else null)
+        ui.ready.isVisible = vd && paired
+        if (vd && paired) checkReady(usb)
+        val todo = listOfNotNull(if (vd && !paired) R.string.wifi_title else null, if (vd && !usb) R.string.usb_title else null, if (!battery) R.string.battery_title else null)
         ui.setup.isVisible = todo.isNotEmpty(); ui.setupNote.show(todo.joinToString("\n") { getString(it) })
 
         val s = sheet ?: return
         s.interval.pick(INTERVAL_IDS.firstOrNull { it.second == HudService.interval(this) }?.first ?: R.id.i1000); s.intervalBox.isVisible = !vd
         s.frame.pick(if (HudService.fullFrame(this)) R.id.frameFull else R.id.frameFit); s.frameBox.isVisible = vd
-        s.wifi.root.isVisible = vd; s.auto.root.isVisible = !vd
-        s.wifi.done(paired); s.battery.done(battery); s.battery.root.isEnabled = !battery
+        s.wifi.root.isVisible = vd; s.usb.root.isVisible = vd; s.auto.root.isVisible = !vd
+        s.wifi.done(paired); s.usb.done(usb); s.battery.done(battery); s.battery.root.isEnabled = !battery
+    }
+
+    /** Mở app lúc có Wi-Fi là chuẩn bị luôn, không cần bấm Bắt đầu. Có thể mất vài giây nên chạy ngoài luồng chính. */
+    private fun checkReady(usb: Boolean) {
+        val ready = ScreenServer.ready; val why = AdbShell.problem
+        ui.ready.show(if (ready) getString(if (usb) R.string.ready else R.string.ready_wifi_only) else if (why == null) getString(R.string.preparing) else getString(R.string.not_ready, why))
+        ui.ready.setTextColor(getColor(if (ready && usb) R.color.state_ok else R.color.state_busy))
+        val now = SystemClock.elapsedRealtime()
+        if (ready || checking || HudService.running || now < nextCheck) return
+        checking = true; nextCheck = now + 10_000; val app = applicationContext
+        checker.execute { runCatching { AdbShell.ensureServer(app) }; checking = false; nextCheck = SystemClock.elapsedRealtime() + 10_000 }
     }
 
     private fun ItemSetupBinding.done(yes: Boolean) {
@@ -228,7 +246,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onResume() { super.onResume(); tick.run() }
-    override fun onPause() { super.onPause(); h.removeCallbacks(tick) }
+    override fun onPause() { super.onPause(); h.removeCallbacks(tick); if (!ScreenServer.ready) Preparer.schedule(this) }
 
     private companion object {
         val INTERVAL_IDS = listOf(R.id.i500, R.id.i1000, R.id.i2000, R.id.i5000).zip(HudService.INTERVALS.toList())

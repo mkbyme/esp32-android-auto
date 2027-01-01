@@ -35,7 +35,7 @@ class PairReceiver : BroadcastReceiver() {
         val app = c.applicationContext; val done = goAsync()
         show(app, "Đang ghép nối…", ask = false)
         thread {
-            try { AdbShell.pair(app, code); show(app, "Đã ghép nối. Mở ESP HUD và bấm Bắt đầu", ask = false) }
+            try { AdbShell.pair(app, code); Preparer.schedule(app); show(app, "Đã ghép nối. Giữ Wi-Fi tới khi ESP HUD báo sẵn sàng", ask = false) }
             catch (e: Exception) { Log.w("ESPHUD", "ghép nối lỗi", e); show(app, "Chưa được (${e.message}). Giữ hộp mã mở rồi nhập lại") }
             finally { done.finish() }
         }
