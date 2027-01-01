@@ -24,4 +24,37 @@ class CoreTest {
         assertEquals("CN=ESP HUD", c.subjectX500Principal.name); assertEquals(k.public, c.publicKey)
     }
     @Test fun distance() { assertEquals("250 m", distanceText("250", 1)); assertEquals("1,2 km", distanceText("1,2", 3)); assertNull(distanceText("", 1)) }
+
+    private val sizes = ScreenSize.PRESETS.map { it.first }.flatMap { listOf(it, it.turned) } +
+        listOf(ScreenSize(80, 80), ScreenSize(480, 480, true), ScreenSize(80, 480), ScreenSize(480, 80), ScreenSize(479, 480), ScreenSize(333, 201))
+
+    /** Màn tròn 240x240 phải giữ đúng thông số cũ. */
+    @Test fun defaultScreen() {
+        assertEquals(ScreenSize.Area(480, 480, 200), ScreenSize.DEFAULT.autoArea); assertEquals(ScreenSize.Area(400, 400, 160), ScreenSize.DEFAULT.virtualArea)
+    }
+    @Test fun autoAreas() = sizes.forEach {
+        val a = it.autoArea
+        assertTrue(a.width in 4..800 && a.height in 4..480 && a.width % 4 == 0 && a.height % 4 == 0, "$it $a")
+        assertTrue(a.width == 800 || a.height == 480, "$it $a")
+        val skew = a.width.toDouble() / a.height * it.height / it.width
+        assertTrue(skew in 0.97..1.03, "$it $a lệch $skew")
+    }
+    @Test fun virtualAreas() = sizes.forEach {
+        val a = it.virtualArea; val k = a.width.toDouble() / it.width
+        assertTrue(k in 0.99..2.01 && Math.abs(a.height - it.height * k) <= 2, "$it $a")
+        assertTrue(minOf(a.width, a.height) * 160 / a.dpi in 395..405, "$it $a")
+    }
+    @Test fun screenText() {
+        sizes.forEach { assertEquals(it, ScreenSize.parse(it.toString())) }
+        for (bad in listOf(null, "", "240", "79x240", "240x481", "240x320r", "-240x240", "9999x9999")) assertNull(ScreenSize.parse(bad), "$bad")
+    }
+    @Test fun boxScale() {
+        val half = BoxScale(480, 240)
+        for (i in 0 until 240) { assertEquals(2 * i, half.start[i]); assertContentEquals(intArrayOf(128, 128), half.weights[i]) }
+        val x = BoxScale(720, 480) // 1,5:1
+        assertEquals(listOf(0, 1, 3, 4), x.start.take(4)); assertContentEquals(intArrayOf(171, 85), x.weights[0]); assertContentEquals(intArrayOf(85, 171), x.weights[1])
+        for (s in sizes) for ((src, dst) in listOf(s.autoArea.width to s.width, s.autoArea.height to s.height)) BoxScale(src, dst).run {
+            for (i in 0 until dst) assertTrue(weights[i].sum() == 256 && weights[i].all { it >= 0 } && start[i] >= 0 && start[i] + weights[i].size <= src, "$s $i")
+        }
+    }
 }

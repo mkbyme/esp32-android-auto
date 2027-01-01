@@ -1,18 +1,18 @@
-# esp32-android-auto: màn hình tròn ESP32 cho Android Auto
+# esp32-android-auto: màn hình ESP32 cho Android Auto
 
-Hiện bản đồ và chỉ dẫn Google Maps từ Android Auto lên màn tròn 1.28" qua Bluetooth, kể cả khi điện thoại tắt màn hình. Không cần root.
+Hiện bản đồ và chỉ dẫn Google Maps từ Android Auto lên màn hình ESP32 (mặc định là màn tròn 1.28") qua Bluetooth, kể cả khi điện thoại tắt màn hình. Không cần root.
 
 ESP32 không đủ RAM để tự giải mã video Android Auto (800x480). Điện thoại tự đóng vai đầu xe rồi gửi ảnh nhỏ sang ESP32:
 
 ```
 Google Maps -> Android Auto -> Headunit Server (127.0.0.1:5277) -> app ESP HUD
-            -> ảnh JPEG 240x240 -> Bluetooth SPP -> ESP32 -> màn tròn
+            -> ảnh JPEG đúng cỡ màn -> Bluetooth SPP -> ESP32 -> màn hình
 ```
 
 Hoặc, không cần Android Auto (thử nghiệm):
 
 ```
-Google Maps trên màn hình ảo 400x400 -> app ESP HUD -> ảnh JPEG -> Bluetooth SPP -> ESP32
+Google Maps trên màn hình ảo -> app ESP HUD -> ảnh JPEG -> Bluetooth SPP -> ESP32
 ```
 
 ## Tính năng
@@ -20,6 +20,7 @@ Google Maps trên màn hình ảo 400x400 -> app ESP HUD -> ảnh JPEG -> Blueto
 - **Bản đồ (ô tô)**: bản đồ Google Maps kèm dải chỉ dẫn.
 - **Mũi tên lớn (xe máy)**: mũi tên, khoảng cách, tên đường, giờ đến và tốc độ hiện tại (GPS của điện thoại). Chu kỳ làm mới 0,5 / 1 / 2 / 5 giây, mặc định 1 giây.
 - **Google Maps trên màn hình ảo (thử nghiệm)**: nguồn hình thay cho Android Auto, xem [bên dưới](#nguồn-màn-hình-ảo-thử-nghiệm).
+- Chọn được [cỡ màn hình](#chọn-cỡ-màn-hình): các cỡ thường gặp của ESP32 hoặc tự nhập, tròn hoặc chữ nhật, dọc hoặc ngang.
 - Giờ hiện tại ở trên cùng khi đang dẫn đường (nguồn Android Auto).
 - Giờ và ngày trên màn chờ và màn mất kết nối.
 - Chỉnh được chất lượng ảnh JPEG (30-95, mặc định 72): cao thì nét hơn nhưng ảnh nặng hơn.
@@ -58,7 +59,7 @@ Cách dùng:
    - **Làm tối** (trong app) hoặc **Làm tối màn hình** (trong thông báo): phủ đen và chặn chạm, không khóa máy. Chạm đúp để sáng lại.
    - Nút nguồn (Android 15 trở lên): khóa máy và tắt tấm nền, hợp khi bỏ túi. Bấm lần nữa để sáng lại.
 
-**Khung bản đồ** trong cài đặt chọn giữa *Vừa màn tròn* (thấy đủ bảng chỉ dẫn) và *Tràn màn tròn* (bản đồ lớn hơn, góc bị màn tròn cắt).
+**Khung bản đồ** trong cài đặt (chỉ có khi dùng màn tròn) chọn giữa *Vừa màn tròn* (thấy đủ bảng chỉ dẫn) và *Tràn màn tròn* (bản đồ lớn hơn, góc bị màn tròn cắt).
 
 Lưu ý:
 
@@ -73,13 +74,48 @@ Lưu ý:
 ## Phần cứng
 
 - ESP32 đời đầu có Bluetooth Classic, flash 4 MB, không cần PSRAM (đã thử ESP32-D0WD-V3). ESP32-S3, C3 và C6 không dùng được vì chỉ có BLE.
-- Màn tròn GC9A01 240x240, SPI:
+- Màn SPI. Mặc định là màn tròn GC9A01 240x240, nối như sau:
 
 | SCLK | MOSI | CS | DC | RST |
 |---|---|---|---|---|
 | 18 | 23 | 5 | 25 | 4 |
 
-Board khác chân thì sửa trong [firmware/src/board.h](firmware/src/board.h).
+Màn khác hoặc chân khác: xem [Chọn cỡ màn hình](#chọn-cỡ-màn-hình).
+
+## Chọn cỡ màn hình
+
+Cần làm cả hai bước: firmware đúng với màn, và app chọn đúng cỡ.
+
+**1. Firmware.** Bản build sẵn chỉ dành cho GC9A01 240x240. Màn khác thì tự build với env tương ứng trong [platformio.ini](firmware/platformio.ini):
+
+| Màn | Env |
+|---|---|
+| 1.28" tròn 240x240, GC9A01 | `esp32` (mặc định) |
+| 1.3" / 1.54" 240x240, ST7789 | `st7789-240x240` |
+| 1.69" 240x280, ST7789 | `st7789-240x280` |
+| 1.9" 170x320, ST7789 | `st7789-170x320` |
+| 2.0" - 2.8" 240x320, ST7789 | `st7789-240x320` |
+| 2.0" - 2.8" 240x320, ILI9341 | `ili9341-240x320` |
+| 1.44" 128x128, ST7735 | `st7735-128x128` |
+| 1.8" 128x160, ST7735 | `st7735-128x160` |
+| 3.5" 320x480, ST7796 | `st7796-320x480` |
+| 3.5" 320x480, ILI9488 | `ili9488-320x480` |
+| Board TTGO / LilyGO T-Display (ESP32 đời đầu) | `ttgo-t-display` |
+| Board "Cheap Yellow Display" ESP32-2432S028, bản ILI9341 | `cyd-2432s028` |
+
+```
+.venv/bin/pio run -d firmware -e st7789-240x320 -t upload --upload-port /dev/ttyUSB1
+```
+
+Màn rời dùng chân như bảng ở mục Phần cứng. Đổi chân, độ lệch hoặc màu bằng cách thêm macro vào `build_src_flags`; danh sách macro ở đầu [board.h](firmware/src/board.h).
+
+**2. App.** Dừng app, mở cài đặt (nút bánh răng), chọn cỡ ở **Màn hình ESP32**. Không có cỡ cần dùng thì chọn *Tùy chỉnh…* rồi nhập rộng, cao (80 đến 480 pixel) và hình dạng. Màn không vuông có thêm nút *Dọc* / *Ngang*; ESP32 tự xoay theo, không cần nạp lại.
+
+Lưu ý:
+
+- Mới thử trên phần cứng thật với GC9A01. Các env khác chỉ mới build được, nên có thể phải chỉnh `LCD_INVERT`, `LCD_RGB`, `LCD_X`, `LCD_Y` hoặc `LCD_ROTATION`.
+- Mỗi ảnh tối đa 24 kB. Màn lớn như 480x320 sẽ có ít hình/giây hơn và app tự hạ chất lượng JPEG khi ảnh quá nặng.
+- Chữ rất nhỏ trên màn 128 pixel.
 
 ## Cài đặt
 
@@ -154,7 +190,8 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 | "Headunit Server bị kẹt" | Stop rồi Start lại head unit server |
 | Tốc độ hiện "--" | Chưa cấp quyền Vị trí chính xác, GPS đang tắt, hoặc chưa bắt được vệ tinh (trong nhà) |
 | Đồng hồ hiện "--:--" | ESP32 vừa cấp nguồn, chưa nhận giờ từ điện thoại; nối app một lần là có |
-| "Mất kết nối" trên màn tròn | App đã dừng hoặc ngoài tầm Bluetooth; app tự nối lại nếu đang chạy |
+| Hình chỉ nằm một phần màn, hoặc bị cắt | Cỡ màn chọn trong app không khớp với firmware |
+| "Mất kết nối" trên màn ESP32 | App đã dừng hoặc ngoài tầm Bluetooth; app tự nối lại nếu đang chạy |
 | Hết chạy sau khi cập nhật Android Auto | Google có thể đã đổi giao thức. Nên tắt tự cập nhật Android Auto khi đang chạy ổn |
 | "Hãy nối Wi-Fi một lần" hoặc "Hãy nối Wi-Fi và bật Gỡ lỗi qua Wi-Fi" | Tiến trình màn hình ảo chưa chạy, thường do vừa khởi động lại máy hoặc cập nhật app |
 | Màn tròn hiện danh sách bước rẽ thay cho bản đồ | Android Auto đang nối; ngắt nó hoặc Stop head unit server |
@@ -170,10 +207,11 @@ Không dò cổng 5277 bằng công cụ khác: kết nối mà không bắt tay
 | `android/app/` | App ESP HUD |
 | `tools/` | Script thử nghiệm qua adb |
 
-Thử bộ đọc gói tin của firmware:
+Thử bộ đọc gói tin và cỡ ảnh của firmware:
 
 ```
 g++ -std=c++17 -Ifirmware/src firmware/test/test_packet.cpp -o /tmp/t && /tmp/t
+g++ -std=c++17 -Ifirmware/src firmware/test/test_jpeg_size.cpp -o /tmp/j && /tmp/j
 ```
 
 Đo độ ổn định 10 phút ở chế độ mũi tên, với màn hình điện thoại tắt (`PHONE` là tên thiết bị trong `adb devices`):

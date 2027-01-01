@@ -5,7 +5,7 @@ import android.view.Surface;
 /** Chạy trong tiến trình riêng với quyền shell, xem VirtualScreenServer. */
 interface IVirtualScreen {
     /** Tạo màn hình ảo vẽ vào surface. client chết thì tự đóng. Trả về displayId. */
-    int open(in Surface surface, int size, int dpi, IBinder client);
+    int open(in Surface surface, int width, int height, int dpi, IBinder client);
     /** Mở Google Maps trên màn hình ảo, hoặc kéo nó về đó. Trả về lỗi, null là được. */
     String launchMaps();
     /** Tìm địa điểm trên màn hình ảo; mode null là chỉ tìm, "d" dẫn đường ô tô, "l" xe máy. Trả về lỗi, null là được. */

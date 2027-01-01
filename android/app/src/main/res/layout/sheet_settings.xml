@@ -4,6 +4,33 @@
         <com.google.android.material.bottomsheet.BottomSheetDragHandleView android:layout_width="match_parent" android:layout_height="wrap_content" />
         <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:paddingHorizontal="24dp">
             <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/display" android:textAppearance="?attr/textAppearanceTitleLarge" />
+            <com.google.android.material.textfield.TextInputLayout android:id="@+id/screenBox" style="@style/Widget.Material3.TextInputLayout.OutlinedBox.ExposedDropdownMenu"
+                android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="16dp" android:hint="@string/screen">
+                <com.google.android.material.textfield.MaterialAutoCompleteTextView android:id="@+id/screen" android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:inputType="none" android:saveEnabled="false" />
+            </com.google.android.material.textfield.TextInputLayout>
+            <com.google.android.material.button.MaterialButtonToggleGroup android:id="@+id/turn" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp"
+                app:singleSelection="true" app:selectionRequired="true">
+                <Button android:id="@+id/turnPortrait" style="@style/Segment" android:text="@string/portrait" />
+                <Button android:id="@+id/turnLandscape" style="@style/Segment" android:text="@string/landscape" />
+            </com.google.android.material.button.MaterialButtonToggleGroup>
+            <LinearLayout android:id="@+id/customBox" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp" android:orientation="vertical">
+                <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:baselineAligned="false">
+                    <com.google.android.material.textfield.TextInputLayout android:id="@+id/widthBox" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:hint="@string/screen_width">
+                        <com.google.android.material.textfield.TextInputEditText android:id="@+id/width" android:layout_width="match_parent" android:layout_height="wrap_content"
+                            android:imeOptions="flagNoExtractUi" android:inputType="number" android:maxLength="3" android:saveEnabled="false" />
+                    </com.google.android.material.textfield.TextInputLayout>
+                    <com.google.android.material.textfield.TextInputLayout android:id="@+id/heightBox" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:layout_marginStart="8dp" android:hint="@string/screen_height">
+                        <com.google.android.material.textfield.TextInputEditText android:id="@+id/height" android:layout_width="match_parent" android:layout_height="wrap_content"
+                            android:imeOptions="flagNoExtractUi" android:inputType="number" android:maxLength="3" android:saveEnabled="false" />
+                    </com.google.android.material.textfield.TextInputLayout>
+                </LinearLayout>
+            <com.google.android.material.button.MaterialButtonToggleGroup android:id="@+id/shape" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp"
+                app:singleSelection="true" app:selectionRequired="true">
+                <Button android:id="@+id/shapeRect" style="@style/Segment" android:text="@string/shape_rect" />
+                <Button android:id="@+id/shapeRound" style="@style/Segment" android:text="@string/shape_round" />
+            </com.google.android.material.button.MaterialButtonToggleGroup>
+            </LinearLayout>
             <LinearLayout android:id="@+id/intervalBox" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="16dp" android:orientation="vertical">
                 <TextView style="@style/Section" android:text="@string/interval" />
                 <com.google.android.material.button.MaterialButtonToggleGroup android:id="@+id/interval" android:layout_width="match_parent" android:layout_height="wrap_content"

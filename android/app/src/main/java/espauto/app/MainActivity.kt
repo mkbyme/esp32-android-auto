@@ -24,13 +24,17 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.children
 import androidx.core.view.isVisible
+import androidx.core.view.updateLayoutParams
+import androidx.core.widget.doAfterTextChanged
 import com.google.android.material.bottomsheet.BottomSheetBehavior
 import com.google.android.material.bottomsheet.BottomSheetDialog
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.button.MaterialButtonToggleGroup
+import com.google.android.material.shape.ShapeAppearanceModel
 import espauto.app.databinding.ActivityMainBinding
 import espauto.app.databinding.ItemSetupBinding
 import espauto.app.databinding.SheetSettingsBinding
+import espauto.core.ScreenSize
 import java.util.concurrent.Executors
 import kotlin.concurrent.thread
 
@@ -41,6 +45,10 @@ class MainActivity : AppCompatActivity() {
     private var shown: Bitmap? = null
     /** Trạng thái đang vẽ trên nút Bắt đầu/Dừng; null là chưa vẽ. */
     private var drawnRunning: Boolean? = null
+    /** Cỡ màn đang dùng cho khung xem trước. */
+    private var drawnSize: ScreenSize? = null
+    /** Bảng cài đặt đang ở mục Tùy chỉnh. */
+    private var custom = false
     private val touches = Executors.newSingleThreadExecutor()
     private val typer = Executors.newSingleThreadExecutor()
     private val checker = Executors.newSingleThreadExecutor()
@@ -96,6 +104,7 @@ class MainActivity : AppCompatActivity() {
         s.frame.onPick { HudService.setFullFrame(this, it == R.id.frameFull) }
         s.quality.value = HudService.quality(this).toFloat(); s.qualityValue.text = "${HudService.quality(this)}"
         s.quality.addOnChangeListener { _, v, user -> if (user) { HudService.setQuality(this, v.toInt()); s.qualityValue.text = "${v.toInt()}" } }
+        setupScreen(s)
         sheet = s
         dialog = BottomSheetDialog(this).apply {
             setContentView(s.root)
@@ -105,10 +114,57 @@ class MainActivity : AppCompatActivity() {
         refresh(); dialog?.show()
     }
 
+    private fun label(p: Pair<ScreenSize, String>) = "${p.first.width} x ${p.first.height} (${p.second})"
+
+    /** Chọn cỡ màn ESP32: cỡ có sẵn kèm hướng, hoặc tự nhập. Chỉ lưu khi hợp lệ. */
+    private fun setupScreen(s: SheetSettingsBinding) {
+        val now = HudService.screenSize(this); val presets = ScreenSize.PRESETS
+        fun find(z: ScreenSize) = presets.firstOrNull { it.first == z || it.first.turned == z }
+        fun fields(z: ScreenSize) { s.width.setText("${z.width}"); s.height.setText("${z.height}"); s.shape.check(if (z.round) R.id.shapeRound else R.id.shapeRect) }
+        fun saveCustom() {
+            if (!custom || HudService.running) return
+            val w = s.width.text.toString().toIntOrNull() ?: 0; val h = s.height.text.toString().toIntOrNull() ?: 0; val round = s.shape.checkedButtonId == R.id.shapeRound
+            val range = getString(R.string.screen_range, ScreenSize.SIDE.first, ScreenSize.SIDE.last)
+            s.widthBox.error = if (w in ScreenSize.SIDE) null else range
+            s.heightBox.error = if (h !in ScreenSize.SIDE) range else if (round && w != h) getString(R.string.screen_unequal) else null
+            if (s.widthBox.error == null && s.heightBox.error == null) HudService.setScreenSize(this, ScreenSize(w, h, round))
+        }
+        val names = presets.map(::label) + getString(R.string.screen_custom)
+        custom = find(now) == null
+        fields(now)
+        s.screen.setSimpleItems(names.toTypedArray())
+        s.screen.setText(find(now)?.let(::label) ?: names.last(), false)
+        s.screen.setOnItemClickListener { _, _, i, _ ->
+            custom = i == presets.size
+            if (custom) { fields(HudService.screenSize(this)); saveCustom() } else if (!HudService.running) {
+                val z = presets[i].first; val old = HudService.screenSize(this)
+                HudService.setScreenSize(this, if (old.width > old.height) z.turned else z) // giữ hướng đang chọn
+            }
+            refresh()
+        }
+        s.turn.onPick { id ->
+            val z = HudService.screenSize(this)
+            if (!HudService.running && (z.width > z.height) != (id == R.id.turnLandscape)) HudService.setScreenSize(this, z.turned)
+        }
+        s.width.doAfterTextChanged { saveCustom() }; s.height.doAfterTextChanged { saveCustom() }; s.shape.onPick { saveCustom() }
+    }
+
+    /** Khung xem trước theo tỉ lệ và hình dạng của màn ESP32. */
+    private fun shapePreview(z: ScreenSize) {
+        if (z == drawnSize) return
+        drawnSize = z
+        val k = if (z.square) 240f / z.width else minOf(280f / z.width, 320f / z.height); val dp = resources.displayMetrics.density
+        ui.previewBox.updateLayoutParams { width = (z.width * k * dp).toInt(); height = (z.height * k * dp).toInt() }
+        ui.previewBox.setBackgroundResource(if (z.round) R.drawable.preview_bg else R.drawable.preview_rect)
+        ui.previewBox.foreground = getDrawable(if (z.round) R.drawable.ring else R.drawable.ring_rect)
+        ui.image.shapeAppearanceModel = (if (z.round) ShapeAppearanceModel.builder(this, R.style.Circle, 0) else ShapeAppearanceModel.builder()).build()
+    }
+
     override fun onNewIntent(i: Intent) { super.onNewIntent(i); intent = i; applyMode(i); if (i.getBooleanExtra("start", false)) begin() }
 
     private fun applyMode(i: Intent) {
         if (i.hasExtra("virtual") && !HudService.running) HudService.setVirtualScreen(this, i.getBooleanExtra("virtual", false))
+        if (!HudService.running) ScreenSize.parse(i.getStringExtra("screen"))?.let { HudService.setScreenSize(this, it) }
         if (i.hasExtra("arrow")) HudService.setArrowMode(this, i.getBooleanExtra("arrow", false))
     }
 
@@ -170,11 +226,9 @@ class MainActivity : AppCompatActivity() {
         val s = HudService.screen ?: return false
         val a = e.actionMasked
         if (a !in intArrayOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_MOVE, MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL)) return true
-        val r = VirtualDisplaySource.area(HudService.fullFrame(this)); val k = VirtualDisplaySource.SCREEN / r.width().toFloat()
-        val x = (e.x / v.width * MapDecoder.SIZE - r.left) * k; val y = (e.y / v.height * MapDecoder.SIZE - r.top) * k
-        val range = 0f..VirtualDisplaySource.SCREEN - 1f
-        if (a == MotionEvent.ACTION_DOWN) { if (x !in range || y !in range) return false; v.parent.requestDisallowInterceptTouchEvent(true) }
-        touches.execute { s.touch(a, x.coerceIn(range), y.coerceIn(range)) }
+        val p = s.toScreen(e.x / v.width, e.y / v.height)
+        if (a == MotionEvent.ACTION_DOWN) { if (!s.contains(p)) return false; v.parent.requestDisallowInterceptTouchEvent(true) }
+        touches.execute { s.touch(a, p) }
         return true
     }
 
@@ -207,6 +261,7 @@ class MainActivity : AppCompatActivity() {
             ui.toggle.backgroundTintList = color(if (run) R.color.error_container else R.color.primary)
             color(if (run) R.color.on_error_container else R.color.on_primary).let { ui.toggle.setTextColor(it); ui.toggle.iconTint = it }
         }
+        val size = HudService.screenSize(this); shapePreview(size)
         ui.status.show(HudService.status)
         ui.dot.setColorFilter(getColor(if (!run) R.color.state_idle else if (HudService.linked) R.color.state_ok else R.color.state_busy))
         ui.stats.show(HudService.stats.replace(", ", " · ")); ui.stats.isVisible = HudService.stats.isNotEmpty()
@@ -222,7 +277,10 @@ class MainActivity : AppCompatActivity() {
 
         val s = sheet ?: return
         s.interval.pick(INTERVAL_IDS.firstOrNull { it.second == HudService.interval(this) }?.first ?: R.id.i1000); s.intervalBox.isVisible = !vd
-        s.frame.pick(if (HudService.fullFrame(this)) R.id.frameFull else R.id.frameFit); s.frameBox.isVisible = vd
+        s.frame.pick(if (HudService.fullFrame(this)) R.id.frameFull else R.id.frameFit); s.frameBox.isVisible = vd && size.round
+        s.turn.pick(if (size.width > size.height) R.id.turnLandscape else R.id.turnPortrait); s.turn.isVisible = !custom && !size.square; s.customBox.isVisible = custom
+        s.screenBox.helperText = if (run) getString(R.string.screen_locked) else null
+        for (v in listOf(s.screenBox, s.screen, s.widthBox, s.heightBox) + s.turn.children + s.shape.children) v.isEnabled = !run
         s.wifi.root.isVisible = vd; s.usb.root.isVisible = vd; s.auto.root.isVisible = !vd
         s.wifi.done(paired); s.usb.done(usb); s.battery.done(battery); s.battery.root.isEnabled = !battery
     }

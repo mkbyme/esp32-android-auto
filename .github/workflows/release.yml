@@ -56,8 +56,9 @@ jobs:
           path: ~/.platformio
           key: pio-${{ hashFiles('firmware/platformio.ini') }}
       - run: pip install platformio==6.2.0 esptool==5.7.0
-      - name: Test bộ đọc gói tin
-        run: g++ -std=c++17 -fsanitize=address,undefined -Ifirmware/src firmware/test/test_packet.cpp -o /tmp/t && /tmp/t
+      - name: Test bộ đọc gói tin và cỡ ảnh
+        run: |
+          for t in packet jpeg_size; do g++ -std=c++17 -fsanitize=address,undefined -Ifirmware/src "firmware/test/test_$t.cpp" -o /tmp/t && /tmp/t; done
       - run: pio run -d firmware
       - name: Gộp thành một file nạp từ địa chỉ 0
         run: |

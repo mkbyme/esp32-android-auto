@@ -6,7 +6,7 @@
         <!-- Nhận tiêu điểm để bàn phím không tự bật khi mở app. -->
         <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:focusableInTouchMode="true" android:defaultFocusHighlightEnabled="false" android:orientation="vertical"
             android:paddingHorizontal="20dp" android:paddingTop="8dp" android:paddingBottom="16dp">
-            <FrameLayout android:layout_width="240dp" android:layout_height="240dp" android:layout_gravity="center_horizontal" android:background="@drawable/preview_bg" android:foreground="@drawable/ring">
+            <FrameLayout android:id="@+id/previewBox" android:layout_width="240dp" android:layout_height="240dp" android:layout_gravity="center_horizontal" android:background="@drawable/preview_bg" android:foreground="@drawable/ring">
                 <ImageView android:layout_width="56dp" android:layout_height="56dp" android:layout_gravity="center" android:alpha="0.35"
                     android:importantForAccessibility="no" android:src="@drawable/ic_nav" />
                 <!-- Không đặt padding: tọa độ chạm tính theo cả khung ảnh. -->

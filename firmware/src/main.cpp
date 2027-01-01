@@ -1,7 +1,8 @@
-// Màn hình phụ Bluetooth: nhận ảnh JPEG 240x240 từ app ESP HUD và vẽ thẳng ra màn tròn.
+// Màn hình phụ Bluetooth: nhận ảnh JPEG từ app ESP HUD và vẽ thẳng ra màn. Cỡ màn chọn trong app.
 #include <Arduino.h>
 #include <BluetoothSerial.h>
 #include "board.h"
+#include "jpeg_size.h"
 #include "packet.h"
 #include "screens.h"
 
@@ -76,22 +77,45 @@ static void drawClock(bool force) {
     snprintf(hm, sizeof hm, "%02d:%02d", d.tm_hour, d.tm_min);
     snprintf(date, sizeof date, "%s, %02d/%02d/%04d", wd[d.tm_wday], d.tm_mday, d.tm_mon + 1, d.tm_year + 1900);
   }
-  lcd.fillRect(30, 48, 180, 100, TFT_BLACK);
+  // Tọa độ tính trên ô 240x240 đặt giữa màn, xem drawStatic.
+  float k = min(lcd.width(), lcd.height()) / 240.0f;
+  int cx = lcd.width() / 2, y0 = lcd.height() / 2 - lroundf(120 * k);
+  lcd.fillRect(cx - lroundf(90 * k), y0 + lroundf(48 * k), lroundf(180 * k), lroundf(100 * k), TFT_BLACK);
   lcd.setTextDatum(middle_center);
   lcd.setTextColor(TFT_WHITE);
   lcd.setFont(&fonts::FreeSansBold24pt7b);
-  lcd.setTextSize(1.35f);
-  lcd.drawString(hm, 120, 84);
-  lcd.setTextSize(1);
+  lcd.setTextSize(1.35f * k);
+  lcd.drawString(hm, cx, y0 + lroundf(84 * k));
+  lcd.setTextSize(k);
   lcd.setFont(&fonts::FreeSansBold12pt7b);
-  lcd.drawString(date, 120, 130);
+  lcd.drawString(date, cx, y0 + lroundf(130 * k));
+}
+
+// Ảnh 240x240 nhúng sẵn, co theo cạnh ngắn và đặt giữa màn.
+static void drawStatic(const uint8_t* jpg, size_t len) {
+  float k = min(lcd.width(), lcd.height()) / 240.0f;
+  lcd.fillScreen(TFT_BLACK);
+  lcd.drawJpg(jpg, len, 0, 0, 0, 0, 0, 0, k, k, middle_center);
+}
+
+// Vẽ ảnh từ điện thoại ở giữa màn. Xoay màn theo ảnh ngang hay dọc.
+static bool drawFrame(const uint8_t* jpg, size_t len) {
+  static uint16_t lastW = 0, lastH = 0;
+  uint16_t w, h;
+  if (!jpegSize(jpg, len, w, h)) return false;
+  bool turn = w != h && lcd.width() != lcd.height() && (w > h) != (lcd.width() > lcd.height());
+  if (turn) lcd.setRotation(lcd.getRotation() ^ 1);
+  // Ảnh nhỏ hơn màn thì phần viền còn hình cũ.
+  if (turn || screen != S_LIVE || w != lastW || h != lastH) lcd.fillScreen(TFT_BLACK);
+  lastW = w; lastH = h;
+  return lcd.drawJpg(jpg, len, 0, 0, 0, 0, 0, 0, 1.0f, 1.0f, middle_center);
 }
 
 static void show(Screen s) {
   if (screen == s) { drawClock(false); return; }
   screen = s;
-  if (s == S_WAIT) lcd.drawJpg(screen_wait, sizeof(screen_wait), 0, 0);
-  if (s == S_LOST) lcd.drawJpg(screen_lost, sizeof(screen_lost), 0, 0);
+  if (s == S_WAIT) drawStatic(screen_wait, sizeof(screen_wait));
+  if (s == S_LOST) drawStatic(screen_lost, sizeof(screen_lost));
   drawClock(true);
 }
 
@@ -104,6 +128,7 @@ void setup() {
   Serial.begin(115200);
   lcd.init();
   lcd.fillScreen(TFT_BLACK);
+  if (LCD_BL >= 0) { pinMode(LCD_BL, OUTPUT); digitalWrite(LCD_BL, HIGH); }
   freeQ = xQueueCreate(2, sizeof(uint8_t*));
   readyQ = xQueueCreate(2, sizeof(Frame));
   for (int i = 0; i < 2; i++) {
@@ -124,7 +149,7 @@ void loop() {
   Frame f;
   if (xQueueReceive(readyQ, &f, pdMS_TO_TICKS(50))) {
     uint32_t t = micros();
-    bool ok = lcd.drawJpg(f.buf, f.len, 0, 0);
+    bool ok = drawFrame(f.buf, f.len);
     drawUs += micros() - t;
     xQueueSend(freeQ, &f.buf, 0);
     ack(f.seq, ok);

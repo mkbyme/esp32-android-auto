@@ -47,7 +47,7 @@ interface AaListener {
  *
  * Định nghĩa giao thức và chứng chỉ lấy từ Open Headunit (AGPL-3.0).
  */
-class AaSession(private val listener: AaListener, private val night: () -> Boolean = { false }) {
+class AaSession(private val listener: AaListener, screen: ScreenSize = ScreenSize.DEFAULT, private val night: () -> Boolean = { false }) {
     companion object {
         const val PORT = 5277
         private const val CH_SENSOR = 1
@@ -58,13 +58,11 @@ class AaSession(private val listener: AaListener, private val night: () -> Boole
         private const val CH_MAP = 14
         private const val CH_MAP_INPUT = 15
         private const val KEYCODE_NAVIGATION = 65538
-        const val MAP_WIDTH = 800
-        const val MAP_HEIGHT = 480
-        /** Lề khai báo: Android Auto chỉ vẽ trong ô vuông 480x480 ở giữa. */
-        const val MAP_MARGIN_W = MAP_WIDTH - MAP_HEIGHT
         private const val MAX_MESSAGE = 4 * 1024 * 1024
     }
 
+    /** Android Auto chỉ vẽ bản đồ trong vùng này, ở giữa khung video. */
+    private val map = screen.autoArea
     @Volatile private var socket: Socket? = null
     @Volatile private var closed = false
     private lateinit var input: DataInputStream
@@ -77,7 +75,7 @@ class AaSession(private val listener: AaListener, private val night: () -> Boole
     private var nav = NavInfo()
 
     /** Chạy tới khi mất kết nối. Ném IOException nêu lý do. */
-    fun run(host: String, port: Int = PORT, mapDpi: Int = 200) {
+    fun run(host: String, port: Int = PORT) {
         val s = Socket()
         socket = s
         if (closed) { s.close(); throw IOException("đã đóng") }
@@ -90,7 +88,7 @@ class AaSession(private val listener: AaListener, private val night: () -> Boole
             s.soTimeout = 20_000
             var lastPing = System.nanoTime()
             while (!closed) {
-                readMessage(mapDpi)
+                readMessage()
                 if (System.nanoTime() - lastPing > 3_000_000_000L) {
                     lastPing = System.nanoTime()
                     send(0, 11, pb { int(1, System.nanoTime() / 1000) })
@@ -203,7 +201,7 @@ class AaSession(private val listener: AaListener, private val night: () -> Boole
         return o.toByteArray()
     }
 
-    private fun readMessage(mapDpi: Int) {
+    private fun readMessage() {
         val ch = input.readUnsignedByte(); val flags = input.readUnsignedByte(); val len = input.readUnsignedShort()
         val first = flags and 1 != 0; val last = flags and 2 != 0
         if (first && !last && input.readInt() !in 0..MAX_MESSAGE) throw IOException("gói quá lớn")
@@ -225,12 +223,12 @@ class AaSession(private val listener: AaListener, private val night: () -> Boole
         val m = acc.toByteArray()
         if (m.size < 2) return
         val type = ((m[0].toInt() and 0xff) shl 8) or (m[1].toInt() and 0xff)
-        handle(ch, type, m, mapDpi)
+        handle(ch, type, m)
     }
 
     // ---- xử lý thông điệp ----
 
-    private fun handle(ch: Int, type: Int, m: ByteArray, mapDpi: Int) {
+    private fun handle(ch: Int, type: Int, m: ByteArray) {
         val media = ch == CH_VIDEO || ch == CH_MAP || ch == CH_AUDIO_SYS
         if (media && type <= 1) {
             if (ch == CH_MAP) listener.onMapVideo(m, if (type == 0) 10 else 2, type == 1)
@@ -240,7 +238,7 @@ class AaSession(private val listener: AaListener, private val night: () -> Boole
         val b = PbReader(m.copyOfRange(2, m.size))
         when {
             type == 7 -> { listener.log("Mở kênh $ch"); send(ch, 8, pb { int(1, 0) }) }
-            ch == 0 -> control(type, b, mapDpi)
+            ch == 0 -> control(type, b)
             media -> media(ch, type, b)
             ch == CH_SENSOR && type == 0x8001 -> sensor(b.int(1) ?: 0)
             (ch == CH_INPUT || ch == CH_MAP_INPUT) && type == 0x8002 -> send(ch, 0x8003, pb { int(1, 0) })
@@ -249,9 +247,9 @@ class AaSession(private val listener: AaListener, private val night: () -> Boole
         }
     }
 
-    private fun control(type: Int, b: PbReader, mapDpi: Int) {
+    private fun control(type: Int, b: PbReader) {
         when (type) {
-            5 -> { listener.log("Điện thoại: ${b.str(4)}"); send(0, 6, discovery(mapDpi)); listener.onConnected() }
+            5 -> { listener.log("Điện thoại: ${b.str(4)}"); send(0, 6, discovery()); listener.onConnected() }
             11 -> send(0, 12, pb { int(1, b.long(1) ?: 0) })
             13 -> send(0, 14, pb { int(1, 2) })
             15 -> { send(0, 16, ByteArray(0)); throw IOException("Android Auto kết thúc phiên (lý do ${b.int(1)})") }
@@ -306,14 +304,14 @@ class AaSession(private val listener: AaListener, private val night: () -> Boole
         listener.onNav(nav)
     }
 
-    private fun discovery(mapDpi: Int): ByteArray {
-        fun PbWriter.video(dpi: Int, marginW: Int) = msg(4) {
-            int(1, 1); int(2, 2); int(3, marginW); int(4, 0); int(5, dpi); int(10, 3)
+    private fun discovery(): ByteArray {
+        fun PbWriter.video(dpi: Int, marginW: Int, marginH: Int) = msg(4) {
+            int(1, 1); int(2, 2); int(3, marginW); int(4, marginH); int(5, dpi); int(10, 3)
         }
         return pb {
             msg(1) { int(1, CH_SENSOR); msg(2) { msg(1) { int(1, 13) }; msg(1) { int(1, 10) } } }
-            msg(1) { int(1, CH_VIDEO); msg(3) { int(1, 3); int(2, 0); video(160, 0); bool(5, true); int(6, 0); int(7, 0) } }
-            msg(1) { int(1, CH_MAP); msg(3) { int(1, 3); int(2, 0); video(mapDpi, MAP_MARGIN_W); bool(5, true); int(6, 1); int(7, 2); int(8, KEYCODE_NAVIGATION) } }
+            msg(1) { int(1, CH_VIDEO); msg(3) { int(1, 3); int(2, 0); video(160, 0, 0); bool(5, true); int(6, 0); int(7, 0) } }
+            msg(1) { int(1, CH_MAP); msg(3) { int(1, 3); int(2, 0); video(map.dpi, ScreenSize.VIDEO_W - map.width, ScreenSize.VIDEO_H - map.height); bool(5, true); int(6, 1); int(7, 2); int(8, KEYCODE_NAVIGATION) } }
             msg(1) { int(1, CH_MAP_INPUT); msg(4) { int(5, 1) } }
             msg(1) { int(1, CH_INPUT); msg(4) { msg(2) { int(1, 800); int(2, 480) } } }
             // Chỉ khai báo tiếng hệ thống: tiếng chỉ đường và nhạc vẫn phát ra điện thoại/tai nghe.

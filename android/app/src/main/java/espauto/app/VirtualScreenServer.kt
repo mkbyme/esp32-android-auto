@@ -122,7 +122,7 @@ class VirtualScreenServer private constructor(private val appUid: Int) : IVirtua
         }
     }
 
-    @Synchronized override fun open(surface: Surface, size: Int, dpi: Int, client: IBinder): Int {
+    @Synchronized override fun open(surface: Surface, width: Int, height: Int, dpi: Int, client: IBinder): Int {
         close()
         client.linkToDeath({ if (owner === client) close() }, 0); owner = client
         var flags = DisplayManager.VIRTUAL_DISPLAY_FLAG_PUBLIC or DisplayManager.VIRTUAL_DISPLAY_FLAG_OWN_CONTENT_ONLY or SUPPORTS_TOUCH
@@ -130,8 +130,8 @@ class VirtualScreenServer private constructor(private val appUid: Int) : IVirtua
         if (Build.VERSION.SDK_INT >= 34) flags = flags or OWN_FOCUS or STEAL_TOP_FOCUS_DISABLED
         val dm = DisplayManager::class.java.getDeclaredConstructor(Context::class.java).apply { isAccessible = true }.newInstance(shell)
         val d = (if (Build.VERSION.SDK_INT >= 34)
-            dm.createVirtualDisplay(android.hardware.display.VirtualDisplayConfig.Builder("esphud", size, size, dpi).setFlags(flags).setSurface(surface).setRequestedRefreshRate(FPS).build())
-        else dm.createVirtualDisplay("esphud", size, size, dpi, surface, flags)) ?: throw IllegalStateException("không tạo được màn hình ảo")
+            dm.createVirtualDisplay(android.hardware.display.VirtualDisplayConfig.Builder("esphud", width, height, dpi).setFlags(flags).setSurface(surface).setRequestedRefreshRate(FPS).build())
+        else dm.createVirtualDisplay("esphud", width, height, dpi, surface, flags)) ?: throw IllegalStateException("không tạo được màn hình ảo")
         vd = d
         // Không để hết giờ chờ màn hình làm máy ngủ.
         @Suppress("DEPRECATION")

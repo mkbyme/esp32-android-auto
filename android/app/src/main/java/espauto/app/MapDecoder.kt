@@ -5,24 +5,27 @@ import android.media.MediaCodec
 import android.media.MediaCodecInfo
 import android.media.MediaFormat
 import android.util.Log
-import espauto.core.AaSession
+import espauto.core.BoxScale
+import espauto.core.ScreenSize
 import kotlin.concurrent.thread
 
-/** Giải mã H.264 không cần màn hình, cắt ô bản đồ ở giữa và thu nửa thành 240x240 ARGB. */
-class MapDecoder(private val onFrame: () -> Unit) : FrameSource {
-    companion object { const val SIZE = 240 }
-
+/** Giải mã H.264 không cần màn hình, cắt vùng bản đồ ở giữa và thu về đúng cỡ màn ESP32, ARGB. */
+class MapDecoder(private val size: ScreenSize, private val onFrame: () -> Unit) : FrameSource {
     private val codec = MediaCodec.createDecoderByType(MediaFormat.MIMETYPE_VIDEO_AVC)
     @Volatile private var running = true
     /** false ở chế độ mũi tên: vẫn giải mã để giữ mạch hình, nhưng không chuyển ảnh. */
     @Volatile var wantFrames = true
     private val lock = Any()
-    private var latest = IntArray(SIZE * SIZE)
-    private var work = IntArray(SIZE * SIZE)
-    private var yRow = ByteArray(0); private var yRow2 = ByteArray(0); private var uRow = ByteArray(0); private var vRow = ByteArray(0)
+    private var latest = IntArray(size.width * size.height)
+    private var work = IntArray(size.width * size.height)
+    private val area = size.autoArea
+    private val cols = BoxScale(area.width, size.width); private val rows = BoxScale(area.height, size.height)
+    /** Tổng có trọng số của các hàng điểm sáng góp vào một hàng đích. */
+    private val sum = IntArray(area.width)
+    private var yRow = ByteArray(0); private var uRow = ByteArray(0); private var vRow = ByteArray(0)
 
     init {
-        val f = MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_AVC, AaSession.MAP_WIDTH, AaSession.MAP_HEIGHT)
+        val f = MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_AVC, ScreenSize.VIDEO_W, ScreenSize.VIDEO_H)
         f.setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420Flexible)
         codec.configure(f, null, null, 0)
         codec.start()
@@ -56,19 +59,30 @@ class MapDecoder(private val onFrame: () -> Unit) : FrameSource {
 
     private fun convert(im: Image) {
         val (py, pu, pv) = im.planes
-        val x0 = im.cropRect.left + AaSession.MAP_MARGIN_W / 2; val y0 = im.cropRect.top
+        val x0 = im.cropRect.left + (ScreenSize.VIDEO_W - area.width) / 2; val y0 = im.cropRect.top + (ScreenSize.VIDEO_H - area.height) / 2
         val cs = pu.pixelStride
-        if (yRow.size < py.rowStride) { yRow = ByteArray(py.rowStride); yRow2 = ByteArray(py.rowStride) }
+        if (yRow.size < py.rowStride) yRow = ByteArray(py.rowStride)
         if (uRow.size < pu.rowStride) { uRow = ByteArray(pu.rowStride); vRow = ByteArray(pu.rowStride) }
-        val ys = SIZE * 2; val cl = (SIZE - 1) * cs + 1
-        for (r in 0 until SIZE) {
-            py.buffer.apply { position((y0 + 2 * r) * py.rowStride + x0); get(yRow, 0, ys); position((y0 + 2 * r + 1) * py.rowStride + x0); get(yRow2, 0, ys) }
-            pu.buffer.apply { position((y0 / 2 + r) * pu.rowStride + x0 / 2 * cs); get(uRow, 0, cl) }
-            pv.buffer.apply { position((y0 / 2 + r) * pv.rowStride + x0 / 2 * cs); get(vRow, 0, cl) }
-            var o = r * SIZE
-            for (c in 0 until SIZE) {
-                val y = ((yRow[2 * c].toInt() and 255) + (yRow[2 * c + 1].toInt() and 255) + (yRow2[2 * c].toInt() and 255) + (yRow2[2 * c + 1].toInt() and 255) + 2) shr 2
-                val u = (uRow[c * cs].toInt() and 255) - 128; val v = (vRow[c * cs].toInt() and 255) - 128
+        val w = size.width; val h = size.height; val cl = (area.width / 2 - 1) * cs + 1
+        var o = 0
+        for (r in 0 until h) {
+            sum.fill(0)
+            val rw = rows.weights[r]
+            for (j in rw.indices) {
+                py.buffer.apply { position((y0 + rows.start[r] + j) * py.rowStride + x0); get(yRow, 0, area.width) }
+                val k = rw[j]
+                for (x in sum.indices) sum[x] += k * (yRow[x].toInt() and 255)
+            }
+            val cr = y0 / 2 + (2 * r + 1) * area.height / (4 * h)
+            pu.buffer.apply { position(cr * pu.rowStride + x0 / 2 * cs); get(uRow, 0, cl) }
+            pv.buffer.apply { position(cr * pv.rowStride + x0 / 2 * cs); get(vRow, 0, cl) }
+            for (c in 0 until w) {
+                val cw = cols.weights[c]; val first = cols.start[c]
+                var y = 32768
+                for (j in cw.indices) y += cw[j] * sum[first + j]
+                y = y shr 16
+                val cc = (2 * c + 1) * area.width / (4 * w) * cs
+                val u = (uRow[cc].toInt() and 255) - 128; val v = (vRow[cc].toInt() and 255) - 128
                 val l = 1192 * (y - 16).coerceAtLeast(0)
                 val red = ((l + 1634 * v) shr 10).coerceIn(0, 255)
                 val grn = ((l - 833 * v - 400 * u) shr 10).coerceIn(0, 255)
