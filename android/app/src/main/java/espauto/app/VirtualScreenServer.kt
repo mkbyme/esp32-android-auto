@@ -21,6 +21,7 @@ import android.view.InputDevice
 import android.view.InputEvent
 import android.view.MotionEvent
 import android.view.Surface
+import android.view.SurfaceControl
 import java.io.File
 import java.io.IOException
 import java.net.InetAddress
@@ -94,6 +95,7 @@ class VirtualScreenServer private constructor(private val appUid: Int) : IVirtua
     @Volatile private var panelOff = false
     private var downTime = 0L
     private val typer = MapsTyper()
+    private var black: SurfaceControl? = null
     @Volatile private var owner: IBinder? = null
 
     override fun onTransact(code: Int, data: Parcel, reply: Parcel?, flags: Int): Boolean {
@@ -139,25 +141,70 @@ class VirtualScreenServer private constructor(private val appUid: Int) : IVirtua
         return d.display.displayId
     }
 
-    /** Máy vừa ngủ (nút nguồn): đánh thức lại, đổi giữa tấm nền tắt và sáng. */
+    /**
+     * Máy vừa ngủ: đánh thức lại để màn hình ảo chạy tiếp. Nút nguồn đổi giữa tấm nền tắt và sáng;
+     * màn hình khóa tự ngủ (ColorOS: sau 40 giây) thì chỉ được tắt, không được bật sáng.
+     */
     private fun watchPower(d: VirtualDisplay) {
         // Máy có thể đang ngủ sẵn lúc bắt đầu; khi đó cũng coi như vừa ngủ.
+        var lastPoke = 0L
         while (vd === d) {
             Thread.sleep(200)
-            if (panelMethod == null || !asleep(d)) continue
-            val off = !panelOff
+            if (panelMethod == null) continue
+            if (!asleep(d)) {
+                val now = SystemClock.uptimeMillis()
+                if (panelOff && now - lastPoke > 2_000) {
+                    lastPoke = now; stayAwake(now)
+                    panel(false) // độ sáng tự động đổi là hệ thống bật lại tấm nền
+                }
+                continue
+            }
+            val off = !panelOff || !sleptByButton()
+            if (off) cover(true) // phủ trước khi đánh thức để không nháy sáng
             run("input", "keyevent", "WAKEUP")
             for (i in 0 until 20) { if (!asleep(d)) break; Thread.sleep(50) }
             if (vd !== d) return
             // Hệ thống có thể bật lại tấm nền khi chuyển trạng thái xong, nên nhắc lại vài lần.
-            if (off) repeat(4) { panel(false); Thread.sleep(150) } else panel(true)
+            if (off) repeat(4) { panel(false); Thread.sleep(150) } else { panel(true); cover(false) }
             panelOff = off
             Log.i(TAG, "tấm nền ${if (off) "tắt" else "sáng"}")
         }
     }
 
-/** Trạng thái của màn hình ảo, không phải màn hình chính: tắt tấm nền cũng làm màn hình chính báo OFF dù máy vẫn thức. */
+    /** Báo còn hoạt động để màn hình khóa không cho máy ngủ; không làm sáng tấm nền. */
+    private fun stayAwake(now: Long) {
+        runCatching {
+            PowerManager::class.java.getMethod("userActivity", Long::class.javaPrimitiveType, Int::class.javaPrimitiveType, Int::class.javaPrimitiveType)
+                .invoke(system.getSystemService(PowerManager::class.java), now, 0, 0)
+        }.onFailure { Log.w(TAG, "không giữ được máy thức", it) }
+    }
+
+    /** Không đọc được lý do thì coi như nút nguồn, để người dùng luôn bật sáng lại được. */
+    private fun sleptByButton(): Boolean {
+        val reason = run("dumpsys", "power").lineSequence().firstOrNull { "mLastSleepReason=" in it }?.substringAfter('=')?.trim()
+        Log.i(TAG, "máy ngủ: $reason")
+        return reason == null || reason == "power_button" || reason == "4"
+    }
+
+    /** Trạng thái của màn hình ảo, không phải màn hình chính: tắt tấm nền cũng làm màn hình chính báo OFF dù máy vẫn thức. */
     private fun asleep(d: VirtualDisplay) = d.display.state != Display.STATE_ON
+
+    /** Lớp đen trên cùng màn hình chính; hệ thống tự gỡ khi tiến trình này chết. */
+    @Synchronized private fun cover(on: Boolean) {
+        if (on == (black != null)) return
+        runCatching {
+            val int = Int::class.javaPrimitiveType; val sc = SurfaceControl::class.java; val tx = SurfaceControl.Transaction()
+            if (on) {
+                val b = SurfaceControl.Builder().setName("esphud-black")
+                b.javaClass.getMethod("setColorLayer").invoke(b)
+                val l = b.build()
+                tx.javaClass.getMethod("setLayerStack", sc, int).invoke(tx, l, 0)
+                tx.javaClass.getMethod("setColor", sc, FloatArray::class.java).invoke(tx, l, floatArrayOf(0f, 0f, 0f))
+                tx.setLayer(l, Int.MAX_VALUE).setVisibility(l, true).apply()
+                black = l
+            } else { val l = black!!; black = null; tx.reparent(l, null).apply(); l.release() }
+        }.onFailure { Log.w(TAG, "không đổi được lớp đen", it) }
+    }
 
     private fun panel(on: Boolean) {
         val m = panelMethod ?: return
@@ -213,6 +260,7 @@ class VirtualScreenServer private constructor(private val appUid: Int) : IVirtua
         vd = null; owner = null
         typer.close()
         if (panelOff) { panel(true); panelOff = false }
+        cover(false)
         runCatching { d.release() }
         runCatching { wake?.release() }; wake = null
     }
